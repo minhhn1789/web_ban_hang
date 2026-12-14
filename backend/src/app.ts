@@ -3,38 +3,55 @@ import type { PrismaClient } from "@prisma/client";
 import swaggerUi from "swagger-ui-express";
 import { z } from "zod";
 
+const cacheControl = "no-store";
+const readyBody = { success: true, data: { database: "connected" } } as const;
+const unavailableBody = {
+  success: false,
+  error: {
+    code: "DATABASE_UNAVAILABLE",
+    message: "Không thể kết nối PostgreSQL.",
+  },
+} as const;
+
 const ready = z.strictObject({
   success: z.literal(true),
-  data: z.strictObject({ database: z.literal("connected") }),
+  data: z.strictObject({ database: z.literal(readyBody.data.database) }),
 });
 
 const unavailable = z.strictObject({
   success: z.literal(false),
   error: z.strictObject({
-    code: z.literal("DATABASE_UNAVAILABLE"),
-    message: z.literal("Không thể kết nối PostgreSQL."),
+    code: z.literal(unavailableBody.error.code),
+    message: z.literal(unavailableBody.error.message),
   }),
 });
 
-function response(description: string, schema: z.ZodType) {
-  return { description, content: { "application/json": { schema: z.toJSONSchema(schema) } } };
+function response<T extends z.ZodType>(description: string, schema: T, example: z.output<T>) {
+  return {
+    description,
+    headers: {
+      "Cache-Control": {
+        required: true,
+        schema: { type: "string", const: cacheControl },
+        example: cacheControl,
+      },
+    },
+    content: { "application/json": { schema: z.toJSONSchema(schema), example } },
+  };
 }
 
 export function createApp(db: PrismaClient) {
   const app = express();
   const path = "/api/v1/health";
   app.get(path, async (_req, res) => {
-    res.set("Cache-Control", "no-store");
+    res.set("Cache-Control", cacheControl);
     try {
       await db.$queryRaw`SELECT 1`;
     } catch {
-      res.status(503).json(unavailable.parse({
-        success: false,
-        error: { code: "DATABASE_UNAVAILABLE", message: "Không thể kết nối PostgreSQL." },
-      }));
+      res.status(503).json(unavailable.parse(unavailableBody));
       return;
     }
-    res.json(ready.parse({ success: true, data: { database: "connected" } }));
+    res.json(ready.parse(readyBody));
   });
   if (process.env.NODE_ENV === "development") {
     const spec = {
@@ -45,8 +62,8 @@ export function createApp(db: PrismaClient) {
           get: {
             summary: "Kiểm tra kết nối PostgreSQL",
             responses: {
-              200: response("Đã kết nối", ready),
-              503: response("Mất kết nối", unavailable),
+              200: response("Đã kết nối", ready, readyBody),
+              503: response("Mất kết nối", unavailable, unavailableBody),
             },
           },
         },
