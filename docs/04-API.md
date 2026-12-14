@@ -1,0 +1,103 @@
+# Hợp đồng REST · /api/v1
+
+Các đường dẫn bên dưới tương đối với /api/v1. JSON UTF-8, trừ upload multipart. id là số, code là mã hiển thị. Ngày YYYY-MM-DD, thời điểm ISO 8601 kèm múi giờ. Tiền số nguyên VND. Tạo mới trả 201, đọc và cập nhật 200. Phiên và CSRF theo [kiến trúc](01-ARCH.md). Cung cấp OpenAPI và Swagger UI /api/docs trong development, mô tả đầy đủ schema, cookie, header, mẫu và lỗi.
+
+```json
+{"success":true,"data":[{"id":1,"name":"Hồng Ban Mai","price":490000}],"meta":{"page":1,"pageSize":12,"total":1,"totalPages":1}}
+```
+
+```json
+{"success":false,"error":{"code":"OUT_OF_STOCK","message":"Sản phẩm không đủ số lượng.","fields":{"items.0.quantity":"Vui lòng giảm số lượng."}}}
+```
+
+meta dùng cho danh sách phân trang. page bắt đầu 1. Thứ tự mặc định mới nhất, thêm id để ổn định nếu trùng. 400 sai cú pháp, 422 VALIDATION_ERROR, 401 UNAUTHENTICATED, 403 FORBIDDEN hoặc CSRF_INVALID, 404 NOT_FOUND cả khi hỏi đơn người khác, 409 xung đột, 413 ảnh quá lớn, 415 sai loại ảnh, 429 quá nhiều lần thử, 500 lỗi nội bộ. Lỗi tiếng Việt, không trả stack trace.
+
+## Tài khoản
+
+| Method và path | Quyền | Đầu vào → data |
+|---|---|---|
+| POST /auth/register | Công khai | fullName,email,password,confirmPassword → id,fullName,email. Email trùng trả 409. |
+| POST /auth/login | Công khai | email,password → user CUSTOMER, đặt cookie |
+| POST /admin/auth/login | Công khai | email,password → user ADMIN, đặt cookie |
+| GET /auth/me | Công khai | → user gồm id,fullName,email,role hoặc null, csrfToken |
+| POST /auth/logout | Đã đăng nhập | Hủy phiên → loggedOut |
+| POST /auth/change-password | Đã đăng nhập | currentPassword,newPassword,confirmPassword → loggedOut |
+| GET /profile | Khách đăng nhập | → id,fullName,email,phone,defaultAddress,defaultZoneId |
+| PATCH /profile | Khách đăng nhập | fullName,phone,defaultAddress,defaultZoneId từng phần → hồ sơ đã lưu |
+
+## Danh mục công khai
+
+| Method và path | Query → data |
+|---|---|
+| GET /products | q,categoryId,minPrice,maxPrice,sort=newest/priceAsc/priceDesc,featured,page → danh sách 12/trang. Trang chủ lấy tối đa 8 mỗi nhóm. |
+| GET /products/:id | → thẻ sản phẩm, description và related tối đa 4 thẻ |
+| GET /categories | → các danh mục hiện, mỗi mục id,name,code |
+| GET /shipping-zones | → id,code,fee của ba vùng |
+
+Thẻ gồm id,code,name,price,imageUrl,category,inStock,isFeatured. Không trả stock cho khách. Áp điều kiện hiện của cả danh mục và mẫu cho mọi truy vấn công khai. Tìm tên chuẩn hóa dấu và hoa thường ở cả hai phía trước phân trang. Giá lọc tính cả hai đầu.
+
+## Đơn hàng của khách đăng nhập
+
+| Method và path | Dữ liệu |
+|---|---|
+| POST /orders/preview | items và zoneId → lines,subtotal,shippingFee,total. Không ghi đơn. |
+| POST /orders | Body dưới đây và header Idempotency-Key → chi tiết đơn. Lặp hợp lệ trả 200 cùng đơn. |
+| GET /orders | page → các đơn của tôi gồm id,code,status,createdAt,deliveryDate,total |
+| GET /orders/:id | → chi tiết đơn của tôi |
+| POST /orders/:id/cancel | reason tùy chọn → đơn sau hủy |
+
+Ví dụ tạo đơn, ngày chỉ minh họa. Khi triển khai chọn ngày hợp lệ theo đồng hồ cửa hàng. Điện thoại người đặt lấy từ hồ sơ sau khi lưu. Không gửi userId hoặc role để thay mặt người khác.
+
+```json
+{
+  "items":[{"productId":1,"quantity":2,"expectedUnitPrice":490000}],
+  "zoneId":1,"expectedShippingFee":0,"expectedTotal":980000,
+  "recipientName":"Nguyễn An","recipientPhone":"0900000000",
+  "address":"Địa chỉ giao mẫu","deliveryDate":"2026-12-20",
+  "cardMessage":"Chúc mừng sinh nhật!","shopNote":"","paymentMethod":"COD"
+}
+```
+
+Preview chỉ cần productId và quantity trên mỗi dòng. Phản hồi lines gồm productId,code,name,quantity,unitPrice,lineTotal. Chi tiết đơn gồm tóm tắt, buyerName,buyerPhone,recipientName,recipientPhone,address,zoneCode,cardMessage,shopNote,paymentMethod,lines,subtotal,shippingFee,history. Lịch sử khách chỉ trả trạng thái và thời điểm. Admin được xem thêm actor,reason,internalNote,restocked và paidAt.
+
+Nếu giá hoặc phí thay đổi trả 409 PRICE_CHANGED kèm error.current chứa preview mới, không tạo đơn. Thiếu hàng hoặc mẫu bị ẩn trả 409 OUT_OF_STOCK hoặc PRODUCT_UNAVAILABLE kèm mã mẫu. Trùng khóa khác nội dung trả 409 IDEMPOTENCY_CONFLICT. Gửi lại khi mất phản hồi dùng cùng khóa và cùng nội dung. Quy tắc giao dịch trong [thiết kế dữ liệu](02-DATA.md).
+
+## Quản trị · Chỉ ADMIN
+
+Mọi danh sách quản trị phân trang nhận page, trả 10 dòng và meta. Ba vùng trả cùng một lần. PATCH chỉ chấp nhận các trường cho phép.
+
+| Method và path | Đầu vào → kết quả |
+|---|---|
+| GET /admin/dashboard | → revenue,pendingOrders,productCount,outOfStockCount,recentOrders |
+| GET /admin/products | q (tên/mã),categoryId,visible,outOfStock,page → mẫu có stock,isVisible,version |
+| POST /admin/products | multipart name,categoryId,description,price,stock,image,isVisible,isFeatured → sản phẩm |
+| GET /admin/products/:id | → đầy đủ dữ liệu form và version |
+| PATCH /admin/products/:id | version và trường thay đổi, multipart khi thay ảnh → sản phẩm. Version cũ trả 409 STALE_PRODUCT. |
+| GET /admin/categories | q,visible,page → id,code,name,isVisible. Form chọn danh mục tải đủ các trang khi cần. |
+| POST /admin/categories | name,isVisible → danh mục |
+| PATCH /admin/categories/:id | name hoặc isVisible → danh mục |
+| GET /admin/orders | q (mã, tên, điện thoại),status,orderedDate,deliveryDate,page → tóm tắt kèm người đặt/nhận |
+| GET /admin/orders/:id | → chi tiết quản trị |
+| PATCH /admin/orders/:id/status | expectedStatus,status và các trường điều kiện dưới đây → chi tiết mới |
+| PATCH /admin/orders/:id/recipient | recipientName,recipientPhone,address → chi tiết mới. Cấm đổi vùng. |
+| GET /admin/customers | q (tên, email, điện thoại),registeredDate,page → id,fullName,email,phone,createdAt |
+| GET /admin/customers/:id | page → hồ sơ khách và lịch sử đơn phân trang |
+| GET /admin/shipping-zones | → id,code,fee |
+| PATCH /admin/shipping-zones/:id | fee → vùng đã sửa |
+
+Trạng thái theo [máy trạng thái](02-DATA.md). expectedStatus phải khớp khi ghi. Sai bước trả 409 INVALID_TRANSITION. internalNote tùy chọn. reason bắt buộc khi admin chuyển CANCELLED, DELIVERY_FAILED hoặc CLOSED_FAILED. CLOSED_FAILED bắt buộc restock kiểu boolean, kể cả false. COMPLETED bắt buộc paidConfirmed=true. Không cho khách đọc ghi chú nội bộ qua bất kỳ API nào.
+
+## Validation · Cả giao diện và Zod ở máy chủ
+
+| Trường | Điều kiện |
+|---|---|
+| Họ tên, tên danh mục | 2–100 ký tự sau trim |
+| Email, mật khẩu mới | Email hợp lệ, chuẩn hóa chữ thường. Mật khẩu ≥10 ký tự, khớp xác nhận, không tự trim mật khẩu |
+| Điện thoại | Chuỗi đúng 10 chữ số, bắt đầu 0 |
+| Địa chỉ | 5–255 ký tự |
+| Tên mẫu, mô tả | Tên 2–150, mô tả bắt buộc tối đa 5.000 ký tự |
+| Lời thiệp, ghi chú | Tối đa 500 ký tự mỗi trường. Lý do bắt buộc không được chỉ có khoảng trắng |
+| Giá và số lượng | Số nguyên dương. Giỏ đặt ít nhất một dòng, kiểm tra tổng lượng theo mẫu |
+| Tồn, phí | Số nguyên không âm |
+| Vùng và ngày | Vùng tồn tại, ngày thực từ hôm nay đến hôm nay +30 theo giờ cửa hàng |
+| Ảnh | Một JPG/JPEG, PNG hoặc WebP ≤5 MB. Kiểm tra nội dung thực, giải mã bằng Sharp, giữ tỷ lệ trong 1200×1200, xuất WebP. Giữ ảnh cũ khi cập nhật lỗi. |
