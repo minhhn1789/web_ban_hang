@@ -1,0 +1,17 @@
+import { expect, test } from "@playwright/test";
+
+test("Trang chủ đọc trạng thái qua proxy và tự kết nối lại", async ({ page }) => {
+  await page.goto("/");
+  const status = page.getByRole("status");
+  await expect(status).toHaveText("Đã kết nối PostgreSQL");
+  await page.route("**/api/v1/health", route => route.fulfill({
+    status: 503,
+    json: {
+      success: false,
+      error: { code: "DATABASE_UNAVAILABLE", message: "Không thể kết nối PostgreSQL." },
+    },
+  }));
+  await expect(status).toHaveText("Không thể kết nối PostgreSQL.", { timeout: 12000 });
+  await page.unroute("**/api/v1/health");
+  await expect(status).toHaveText("Đã kết nối PostgreSQL", { timeout: 12000 });
+});

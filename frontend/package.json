@@ -1,0 +1,28 @@
+{
+  "name": "nha-hoa-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "@fontsource/be-vietnam-pro": "5.2.8",
+    "@fontsource/playfair-display": "5.2.8"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "22.19.1",
+    "@playwright/test": "1.57.0",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "vite": "7.3.3",
+    "@vitejs/plugin-react": "5.1.2",
+    "tailwindcss": "4.1.18",
+    "@tailwindcss/vite": "4.1.18"
+  }
+}

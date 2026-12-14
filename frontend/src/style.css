@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/playfair-display/500.css";
+
+body {
+  background: #f8f5ef;
+  color: #253d31;
+  font-family: "Be Vietnam Pro", sans-serif;
+}
+
+h1 {
+  font-family: "Playfair Display", serif;
+  font-size: clamp(3rem, 7vw, 9rem);
+  font-weight: 500;
+}
+
+.bouquet {
+  background: url("./flowers.png") no-repeat left top;
+  background-size: max(200%, 200svh) auto;
+  min-height: 40svh;
+}
+
+@media (max-width: 48rem) {
+  .bouquet { background-size: max(200%, 120svh) auto; }
+}
+
+[role="status"]::before {
+  content: "";
+  width: .65rem;
+  height: .65rem;
+  border-radius: 50%;
+  background: #a25360;
+}
+
+[data-state="ready"]::before { background: #31764e; }
+[data-state="loading"]::before { background: #937231; }
+
+@media (prefers-reduced-motion: no-preference) {
+  section { animation: enter .5s ease-out; }
+}
+
+@keyframes enter {
+  from { opacity: 0; transform: translateY(8px); }
+}
