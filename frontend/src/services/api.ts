@@ -71,6 +71,42 @@ export async function logoutCustomer(csrfToken: string) {
   return readJson(response) as Promise<{ success: true; data: { loggedOut: true } }>;
 }
 
+export type AdminAuthState = { user: AuthUser | null; csrfToken: string };
+
+export async function getAdminAuthState(): Promise<AdminAuthState> {
+  const [csrfResponse, sessionResponse] = await Promise.all([
+    fetch("/api/v1/admin/auth/csrf", { credentials: "same-origin", cache: "no-store" }),
+    fetch("/api/v1/admin/auth/me", { credentials: "same-origin", cache: "no-store" }),
+  ]);
+  const [csrfBody, sessionBody] = await Promise.all([
+    readJson(csrfResponse) as Promise<{ data: { csrfToken: string } }>,
+    readJson(sessionResponse) as Promise<{ data: { user: AuthUser | null } }>,
+  ]);
+  return { user: sessionBody.data.user, csrfToken: csrfBody.data.csrfToken };
+}
+
+export async function loginAdmin(input: { email: string; password: string }, csrfToken: string): Promise<AdminAuthState> {
+  const response = await fetch("/api/v1/admin/auth/login", {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify(input),
+  });
+  const body = await readJson(response) as { data: AdminAuthState };
+  return body.data;
+}
+
+export async function logoutAdmin(csrfToken: string) {
+  const response = await fetch("/api/v1/admin/auth/logout", {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "X-CSRF-Token": csrfToken },
+  });
+  return readJson(response) as Promise<{ success: true; data: { loggedOut: true } }>;
+}
+
 export function safeInternalDestination(requested: string | null) {
   if (!requested || !requested.startsWith("/") || requested.startsWith("//") || requested.includes("\\")) return "/";
   try {

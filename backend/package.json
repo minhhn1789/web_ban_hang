@@ -9,7 +9,8 @@
     "test": "vitest run",
     "migrate": "prisma migrate deploy",
     "generate": "prisma generate",
-    "seed:shipping": "tsx prisma/seed.ts"
+    "seed:shipping": "tsx prisma/seed.ts",
+    "seed:admin": "tsx prisma/seed-admin.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.2",
