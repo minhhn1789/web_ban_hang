@@ -3,12 +3,15 @@ import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
 import { Account } from "./pages/Account";
+import { AdminPage } from "./pages/Admin";
 import "./style.css";
 
 const path = window.location.pathname.replace(/\/$/, "") || "/";
-document.title = path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/account" ? "Nhà Hoa · Hồ sơ" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
+const adminPage = path === "/admin/login" || path === "/admin" || path.startsWith("/admin/");
+document.title = path === "/admin/login" ? "Nhà Hoa · Đăng nhập quản trị" : adminPage ? "Nhà Hoa · Quản trị" : path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/account" ? "Nhà Hoa · Hồ sơ" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
 createRoot(document.getElementById("root")!).render(
-  path === "/register" ? <Register />
+  adminPage ? <AdminPage loginPage={path === "/admin/login"} />
+    : path === "/register" ? <Register />
     : path === "/login" ? <Login />
       : path === "/account" ? <Account />
       : path === "/" ? <Home /> : (

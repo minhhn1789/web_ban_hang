@@ -18,7 +18,10 @@ meta dùng cho danh sách phân trang. page bắt đầu 1. Thứ tự mặc đ�
 |---|---|---|
 | POST /auth/register | Công khai | fullName,email,password,confirmPassword → id,fullName,email. Email trùng trả 409. |
 | POST /auth/login | Công khai | email,password + CSRF và Origin cùng nguồn → user CUSTOMER, đặt cookie phiên 7 ngày; sai email/mật khẩu hoặc sai vai trò cùng trả 401 |
-| POST /admin/auth/login | Công khai | email,password → user ADMIN, đặt cookie |
+| GET /admin/auth/csrf | Công khai | Cấp csrfToken và cookie HttpOnly NH_ADMIN_CSRF có Path=/api/v1/admin/auth trước đăng nhập quản trị. |
+| GET /admin/auth/me | Công khai | → user ADMIN hiện tại hoặc null. Phiên CUSTOMER không được coi là phiên quản trị. |
+| POST /admin/auth/login | Công khai | email,password + CSRF riêng và Origin cùng nguồn → user ADMIN, đặt NH_SESSION Path=/api/v1; thời hạn tuyệt đối 8 giờ. Sai email/mật khẩu hoặc sai vai trò cùng trả 401. |
+| POST /admin/auth/logout | ADMIN, CSRF riêng và Origin cùng nguồn | Thu hồi phiên quản trị và xóa cookie phiên. |
 | GET /auth/me | Công khai | Đọc phiên và cấp token CSRF mới → user gồm id,fullName,email,role hoặc null, csrfToken |
 | POST /auth/logout | Khách đăng nhập, CSRF và Origin cùng nguồn | Hủy phiên hiện tại, xóa cookie và xoay token CSRF → loggedOut |
 | POST /auth/change-password | Đã đăng nhập | currentPassword,newPassword,confirmPassword → loggedOut |

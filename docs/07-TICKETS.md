@@ -128,9 +128,9 @@ Admin vào khung quản trị riêng với menu thu gọn và đăng xuất.
 
 **Cần xong trước** 04
 
-- [ ] Tạo admin từ môi trường lần đầu, giữ mật khẩu khi chạy lại, chặn trùng email khách.
-- [ ] Kiểm tra vai trò trên API, phiên 8 giờ, từ chối khách mở trang quản trị.
-- [ ] Chứng minh hành vi bằng kiểm thử liên quan trong T02–03,T20. Ghi cách chạy, kết quả và giới hạn còn lại.
+- [x] Tạo admin từ môi trường lần đầu, giữ mật khẩu khi chạy lại, chặn trùng email khách.
+- [x] Kiểm tra vai trò trên API, phiên 8 giờ, từ chối khách mở trang quản trị.
+- [x] Chứng minh hành vi bằng kiểm thử liên quan trong T02–03,T20. Ghi cách chạy, kết quả và giới hạn còn lại.
 
 Dùng React + TypeScript, Express, Prisma và PostgreSQL trong Docker Compose. Khi thay đổi API, cập nhật Zod, OpenAPI và giao diện cùng lượt. Chỉ triển khai phạm vi ticket, dùng lại chức năng từ các ticket trước.
 

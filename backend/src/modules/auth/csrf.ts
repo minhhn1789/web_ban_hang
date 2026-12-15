@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
 
 const cookieName = "NH_CSRF";
+const adminCookieName = "NH_ADMIN_CSRF";
 const lifetimeSeconds = 60 * 60;
 
 function secret() {
@@ -31,18 +32,20 @@ function validCsrfToken(token: string) {
   return received.length === expected.length && timingSafeEqual(received, expected);
 }
 
-function cookieValue(request: Request) {
-  const prefix = `${cookieName}=`;
-  const pair = request.headers.cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
-  return pair?.slice(prefix.length);
+function setCookie(request: Request, response: Response, token: string, name: string, path: string) {
+  const secure = request.secure || process.env.APP_ORIGIN?.startsWith("https://") ? "; Secure" : "";
+  response.append("Set-Cookie", `${name}=${token}; Path=${path}; Max-Age=${lifetimeSeconds}; HttpOnly; SameSite=Lax${secure}`);
 }
 
 export function setCsrfCookie(request: Request, response: Response, token: string) {
-  const secure = request.secure || process.env.APP_ORIGIN?.startsWith("https://") ? "; Secure" : "";
-  response.append("Set-Cookie", `${cookieName}=${token}; Path=/api/v1; Max-Age=${lifetimeSeconds}; HttpOnly; SameSite=Lax${secure}`);
+  setCookie(request, response, token, cookieName, "/api/v1");
 }
 
-export function validateCsrf(request: Request, response: Response) {
+export function setAdminCsrfCookie(request: Request, response: Response, token: string) {
+  setCookie(request, response, token, adminCookieName, "/api/v1/admin/auth");
+}
+
+export function validateCsrf(request: Request, response: Response, admin = false) {
   const expectedOrigin = process.env.APP_ORIGIN;
   const origin = request.get("origin");
   let originsMatch = false;
@@ -53,7 +56,10 @@ export function validateCsrf(request: Request, response: Response) {
       originsMatch = false;
     }
   }
-  const cookieToken = cookieValue(request);
+  const name = admin ? adminCookieName : cookieName;
+  const prefix = `${name}=`;
+  const pair = request.headers.cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
+  const cookieToken = pair?.slice(prefix.length);
   const headerToken = request.get("X-CSRF-Token");
   if (originsMatch && cookieToken && headerToken && cookieToken === headerToken && validCsrfToken(headerToken)) return true;
   response.status(403).json({

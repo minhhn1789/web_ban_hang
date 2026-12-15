@@ -1,10 +1,10 @@
 # Nhà Hoa
 
-NH-01 cung cấp trang trạng thái React và API Express đọc PostgreSQL bằng Prisma. NH-02 bổ sung vùng giao FL, LC, TL; trang chủ tải phí hiện tại từ API và cho thử lại nếu tải lỗi. Vùng mới bắt đầu phí 0; chạy lại bootstrap giữ phí đã chỉnh. NH-03 thêm đăng ký khách hàng. NH-04 bổ sung đăng nhập, phiên khách và đăng xuất. Xem [kế hoạch](docs/07-TICKETS.md) cho các tính năng tiếp theo. Chưa có dữ liệu demo hay tài khoản quản trị.
+NH-01 cung cấp trang trạng thái React và API Express đọc PostgreSQL bằng Prisma. NH-02 bổ sung vùng giao FL, LC, TL; trang chủ tải phí hiện tại từ API và cho thử lại nếu tải lỗi. NH-03 thêm đăng ký khách hàng. NH-04 bổ sung phiên khách. NH-05 thêm bootstrap admin và cửa đăng nhập quản trị riêng. Xem [kế hoạch](docs/07-TICKETS.md) cho các tính năng tiếp theo.
 
 ## Khởi động
 
-Cần Docker Engine có Compose v2 hoặc Docker Desktop chạy Linux containers. Tại gốc repo, sao chép `.env.example` thành `.env` (PowerShell dùng `Copy-Item .env.example .env`). Đặt mật khẩu PostgreSQL riêng và `SESSION_SECRET` ít nhất 32 ký tự ngẫu nhiên trước lần chạy đầu. Compose nội suy `DATABASE_URL` từ ba biến PostgreSQL và yêu cầu `SESSION_SECRET` cho CSRF. `ADMIN_EMAIL` và `ADMIN_PASSWORD` còn là giá trị mẫu. Giữ `.env` riêng ngoài Git.
+Cần Docker Engine có Compose v2 hoặc Docker Desktop chạy Linux containers. Tại gốc repo, sao chép `.env.example` thành `.env` (PowerShell dùng `Copy-Item .env.example .env`). Đặt mật khẩu PostgreSQL riêng, `ADMIN_EMAIL` cùng mật khẩu quản trị tối thiểu 10 ký tự, và `SESSION_SECRET` ít nhất 32 ký tự ngẫu nhiên trước lần chạy đầu. Compose nội suy `DATABASE_URL` từ ba biến PostgreSQL. Giữ `.env` riêng ngoài Git.
 
 ```sh
 docker compose up --build
@@ -12,10 +12,12 @@ docker compose up --build
 
 - Mở [Nhà Hoa](http://localhost:5173). Trang gọi [health qua proxy](http://localhost:5173/api/v1/health) mỗi 5 giây và tải [phí giao](http://localhost:5173/api/v1/shipping-zones) qua proxy.
 - API và Swagger chỉ đi qua Vite proxy tại [health](http://localhost:5173/api/v1/health), [Swagger UI](http://localhost:5173/api/docs/) và [OpenAPI](http://localhost:5173/api/openapi.json); Express trả 200 khi truy vấn thành công, 503 nếu PostgreSQL lỗi. Cổng backend 3000 không publish ra host. Compose chỉ expose Vite trên loopback; Express tin đúng một proxy hop vì Vite bật `xfwd` và nối địa chỉ socket peer vào cuối `X-Forwarded-For`. Nếu thay topology này, giữ backend ngoài tầm truy cập trực tiếp của caller không tin cậy hoặc cấu hình trust proxy theo ingress thực tế.
-- PostgreSQL chỉ mở trong mạng Compose. Backend đợi DB sẵn sàng rồi chạy `prisma migrate deploy`, `npm run seed:shipping` trước khi phục vụ. Seed tạo các vùng còn thiếu với phí 0 và không ghi đè phí có sẵn.
+- PostgreSQL chỉ mở trong mạng Compose. Backend đợi DB sẵn sàng rồi chạy `prisma migrate deploy`, `npm run seed:shipping` và `npm run seed:admin` trước khi phục vụ. Seed vùng tạo mục còn thiếu với phí 0 và giữ nguyên phí hiện tại. Seed admin tạo tài khoản từ `ADMIN_EMAIL` và `ADMIN_PASSWORD`; lần chạy sau giữ mật khẩu hiện có, không nâng quyền khách nếu email bị trùng.
 - Migration tạo bảng nghiệp vụ đã triển khai, gồm `users` với email chuẩn hóa duy nhất.
 - Sửa mã trong `frontend/src` hoặc `backend/src` để tự tải lại. Khi đổi dependency hoặc migration, chạy lại với `--build`.
 - Dừng bằng `docker compose down`. Lệnh này giữ volume `postgres_data` và `product_images`. Giữ nguyên tên dự án và cấu hình DB để dùng lại dữ liệu.
+
+Mở `/admin/login` để đăng nhập quản trị. Cửa quản trị cấp cookie CSRF riêng `NH_ADMIN_CSRF` ở `/api/v1/admin/auth`; API vẫn yêu cầu `X-CSRF-Token` và `Origin` cùng nguồn. Phiên admin hết hạn tuyệt đối sau 8 giờ. Khu vực `/admin` kiểm tra role ở API trước khi hiện shell. Có thể chạy `docker compose exec backend npm run seed:admin` để lặp lại bootstrap sau khi cập nhật cấu hình; mật khẩu tài khoản đang tồn tại không bị thay.
 
 ## Kiểm tra vùng giao NH-02
 
@@ -62,6 +64,39 @@ docker compose -p nh01test --env-file .env.test exec postgres sh -c 'psql -U "$P
 docker compose -p nh01test --env-file .env.test down
 ```
 
+## NH-05 · Đăng nhập quản trị
+
+Bootstrap gọi `npm run seed:admin` sau migration mỗi lần backend khởi động. Email được chuẩn hóa chữ thường. Lần đầu tạo user ADMIN với mật khẩu băm Argon2id; lần chạy sau không thay mật khẩu. Nếu email đã thuộc CUSTOMER, bootstrap dừng và báo rõ xung đột, không đổi role. Có thể gọi `docker compose exec backend npm run seed:admin` để kiểm tra lặp lại.
+
+Đăng nhập ở `/admin/login`. API lấy CSRF qua `/api/v1/admin/auth/csrf`, với cookie `NH_ADMIN_CSRF` có Path `/api/v1/admin/auth`; mọi POST vẫn gửi `X-CSRF-Token` và Origin cùng nguồn. Phiên admin dùng `NH_SESSION` có Path `/api/v1`, hết hạn tuyệt đối sau 8 giờ. `/admin` chỉ hiện shell khi API xác nhận phiên ADMIN. Menu có thể thu gọn; đăng xuất thu hồi phiên.
+
+Kiểm thử NH-05 dùng PostgreSQL và Chromium riêng, không reset DB dùng chung:
+
+```powershell
+$npmCli = Join-Path $env:TEMP 'nh-runtime-1215\package\bin\npm-cli.js'
+$env:DATABASE_URL = "postgresql://postgres@127.0.0.1:54450/nh05_reviewfix"
+$env:TEST_DATABASE_URL = $env:DATABASE_URL
+cd backend
+node $npmCli run generate
+node $npmCli run migrate
+node $npmCli run seed:shipping
+node $npmCli test
+node $npmCli run typecheck
+node $npmCli run build
+cd ../frontend
+node $npmCli run typecheck
+node $npmCli run build
+$env:BASE_URL = "http://127.0.0.1:5174"
+$env:CHROMIUM_PATH = "$env:LOCALAPPDATA\ms-playwright\chromium-1200\chrome-win64\chrome.exe"
+node $npmCli test
+```
+
+### Kết quả đã chạy cho NH-05
+
+Ngày 15-12-2026, dùng Node 24.24.0, PostgreSQL 17.7 trên cluster thử nghiệm ở cổng 54450 với DB mới `nh05_reviewfix`, và Chromium 1200. Đã tạo Prisma client, áp dụng đủ bốn migration và seed ba vùng giao trên DB này. Backend đạt 30/30 test; Playwright đạt 15/15 test. Typecheck và build của cả backend lẫn frontend đều đạt. Kiểm thử API NH-05 bao gồm đăng nhập và cookie admin, trạng thái `/admin/auth/me` (401 khi chưa đăng nhập, 403 với CUSTOMER, 200 với ADMIN), CSRF/logout, bootstrap lặp lại và khách cũ có email viết hoa bị unique index phân biệt thường/hoa.
+
+Không dùng hoặc thay đổi DB `nh04_preview`; các kiểm thử NH-05 chỉ dùng `nh05_reviewfix`. Máy không có Docker Engine nên Docker Compose, `docker compose up --build` và T20 chưa được xác minh. T20 còn gồm chạy `seed:admin` như CLI nhiều lần với đổi `ADMIN_PASSWORD`; ca test hiện chạy trực tiếp logic bootstrap, chưa chạy quy trình container.
+
 
 ## NH-03 · Đăng ký khách hàng
 
@@ -92,8 +127,6 @@ Chưa xác minh Docker Compose hoặc cookie Secure qua HTTPS thật vì môi tr
 ## NH-04 · Đăng nhập và phiên khách
 
 `POST /api/v1/auth/login` nhận email và mật khẩu, chuẩn hóa email, xác minh Argon2id và chỉ cấp phiên cho CUSTOMER. Tài khoản ADMIN nhận cùng lỗi 401 với thông tin đăng nhập sai. Mã phiên 256-bit ngẫu nhiên chỉ gửi trong cookie `NH_SESSION`; PostgreSQL lưu SHA-256 của mã cùng hạn tuyệt đối 7 ngày. Cookie đặt `HttpOnly`, `SameSite=Lax`, `Path=/api/v1`, và `Secure` khi `APP_ORIGIN` hoặc kết nối có HTTPS. `GET /auth/me` đọc người dùng từ phiên DB và luân phiên token CSRF. Đăng nhập và đăng xuất yêu cầu token CSRF cùng Origin của ứng dụng; khi phiên đổi, token CSRF cũng đổi. `POST /auth/logout` thu hồi phiên, hết hạn cookie và cấp token CSRF mới.
-
-Ghi chú cookie: hợp đồng kiến trúc mô tả cookie phiên với `Path=/`; runtime NH-04 giữ `Path=/api/v1`. Đây là sai khác có chủ đích giữa tài liệu chuẩn và hiện thực runtime.
 
 Đích `next` được dùng chỉ khi là URL cùng nguồn có đường dẫn nội bộ. Thử đăng nhập sai trả lỗi tiếng Việt chung; chính sách cho phép 5 lần sai trong cửa sổ 15 phút cho mỗi IP nguồn và mỗi email chuẩn hóa, lần kế tiếp trả 429. Bộ đếm hiện ở bộ nhớ từng tiến trình, nên tự mất khi backend khởi động lại và không được chia sẻ giữa nhiều bản backend; đây là giới hạn của bản MVP.
 
