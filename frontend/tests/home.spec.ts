@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("Trang chủ đọc trạng thái qua proxy và tự kết nối lại", async ({ page }) => {
   await page.goto("/");
-  const status = page.getByRole("status");
+  const status = page.locator('[data-state]');
   await expect(status).toHaveText("Đã kết nối PostgreSQL");
   await page.route("**/api/v1/health", route => route.fulfill({
     status: 503,
