@@ -35,7 +35,7 @@ export function StoreHeader() {
       <a href="/" className="font-serif text-2xl" aria-label="Nhà Hoa, trang chủ">Nhà Hoa</a>
       <div className="flex items-center gap-3 text-sm sm:gap-6">
         <a className="underline underline-offset-4" href="/products">Tìm hoa</a>
-        <a className="relative inline-flex min-h-11 items-center gap-2" href="/cart" aria-label={`Giỏ hàng, ${count} sản phẩm`}>
+        <a className="relative inline-flex min-h-11 items-center gap-2" href="/cart" aria-label={`Giỏ hàng, ${count} món`}>
           <span aria-hidden="true">Giỏ</span><span className="inline-grid min-h-6 min-w-6 place-items-center rounded-full bg-[#253d31] px-1.5 text-xs text-white" aria-hidden="true">{count}</span>
         </a>
         {auth?.user?.role === "CUSTOMER" ? <><a className="hidden sm:inline" href="/account">Tài khoản</a><button type="button" onClick={() => void logout()} className="underline">Đăng xuất</button></> : <a href="/login">Đăng nhập</a>}
