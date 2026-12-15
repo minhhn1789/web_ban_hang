@@ -53,6 +53,8 @@ function response<T extends z.ZodType>(description: string, schema: T, example: 
 
 export function createApp(db: PrismaClient) {
   const app = express();
+  // The only proxy in the shipped Compose path is Vite; it appends the socket peer IP.
+  app.set("trust proxy", 1);
   app.use(express.json({ limit: "32kb" }));
   app.use("/api/v1/auth", createAuthRouter(db));
   const shippingZonesPath = "/api/v1/shipping-zones";

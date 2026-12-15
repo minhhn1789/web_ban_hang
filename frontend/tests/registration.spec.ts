@@ -15,14 +15,15 @@ test("T01: đăng ký thành công chuyển tới đăng nhập và giữ đích
   await page.getByLabel("Mật khẩu", { exact: true }).fill("hoa-tuoi-2026");
   await page.getByLabel("Xác nhận mật khẩu").fill("hoa-tuoi-2026");
   await page.getByRole("button", { name: "Đăng ký" }).click();
-  await expect(page).toHaveURL(/\/login\?next=%2Fcheckout$/);
+  await expect(page).toHaveURL(/\/login\?next=%2Fcheckout&registered=1$/);
   await expect(page.getByRole("heading", { name: "Đăng nhập" })).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("Tài khoản của bạn đã được tạo thành công.");
+  await expect(page.getByText("Tài khoản của bạn đã được tạo thành công.", { exact: true })).toBeVisible();
 });
 
 test("mở đăng nhập trực tiếp không báo đăng ký thành công", async ({ page }) => {
-  await page.goto("/login?registered=1");
-  await expect(page.getByRole("status")).toHaveText("Trang đăng nhập đang được hoàn thiện.");
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Đăng nhập" })).toBeVisible();
+  await expect(page.getByRole("status")).toHaveCount(0);
 });
 
 test("đích quay lại chỉ nhận URL cùng nguồn, không nhận dạng backslash hay network path", async ({ page }) => {

@@ -1,6 +1,6 @@
 # Nhà Hoa
 
-NH-01 cung cấp trang trạng thái React và API Express đọc PostgreSQL bằng Prisma. NH-02 bổ sung vùng giao FL, LC, TL; trang chủ tải phí hiện tại từ API và cho thử lại nếu tải lỗi. Vùng mới bắt đầu phí 0; chạy lại bootstrap giữ phí đã chỉnh. NH-03 thêm biểu mẫu đăng ký khách hàng, POST `/api/v1/auth/register` và CSRF cho yêu cầu công khai. Xem [kế hoạch](docs/07-TICKETS.md) cho các tính năng tiếp theo. Chưa có đăng nhập thật, dữ liệu demo hay tài khoản quản trị.
+NH-01 cung cấp trang trạng thái React và API Express đọc PostgreSQL bằng Prisma. NH-02 bổ sung vùng giao FL, LC, TL; trang chủ tải phí hiện tại từ API và cho thử lại nếu tải lỗi. Vùng mới bắt đầu phí 0; chạy lại bootstrap giữ phí đã chỉnh. NH-03 thêm đăng ký khách hàng. NH-04 bổ sung đăng nhập, phiên khách và đăng xuất. Xem [kế hoạch](docs/07-TICKETS.md) cho các tính năng tiếp theo. Chưa có dữ liệu demo hay tài khoản quản trị.
 
 ## Khởi động
 
@@ -67,7 +67,7 @@ docker compose -p nh01test --env-file .env.test down
 
 Mở `/register` để tạo tài khoản. API trim họ tên và email, lưu email chữ thường, luôn gán CUSTOMER ở máy chủ, kiểm tra email trùng bằng unique index không phân biệt hoa thường trong PostgreSQL và băm mật khẩu bằng Argon2id. `/api/v1/auth/me` cấp CSRF token ký; POST đăng ký yêu cầu cookie, `X-CSRF-Token` và Origin đúng với `APP_ORIGIN`. Lỗi validation trả trường và thông báo tiếng Việt.
 
-Sau đăng ký, giao diện mở `/login` và giữ `next` chỉ khi đó là đường dẫn nội bộ. `/login` hiện là trang thông báo tạm; xử lý đăng nhập và phiên thuộc NH-04.
+Sau đăng ký, giao diện mở `/login`, báo đăng ký thành công và giữ `next` chỉ khi đó là đường dẫn nội bộ. `/login` xác thực tài khoản CUSTOMER qua API. Sau khi đăng nhập, trang chủ hiển thị tên khách kể cả sau khi tải lại; khách có thể đăng xuất từ trang chủ.
 
 Với môi trường kiểm thử, trỏ `TEST_DATABASE_URL` đến một DB PostgreSQL cô lập đã được migrate. Bộ API chỉ dọn các email bắt đầu bằng `nh03-` và không reset DB. Chạy các ca liên quan:
 
@@ -87,7 +87,42 @@ npm run build
 
 Ngày 15-12-2026, dùng Node 24.24.0, PostgreSQL 17.7 trong cluster riêng ở cổng 55432 và Chromium 1200. Migration chạy trên DB sạch. Backend có 8/8 test đạt (2 health, 6 đăng ký); Playwright có 3/3 test đăng ký đạt; kiểm tra kiểu và build cả backend/frontend đạt. Vì máy host không có lệnh `npm`, các lệnh được gọi qua portable npm CLI: `node $npmCli ...`, với `$npmCli` trỏ tới `%TEMP%\nh-runtime-1215\package\bin\npm-cli.js`. Playwright chạy tại `http://127.0.0.1:5174` để tránh đụng máy chủ đang dùng cổng 5173. Không dùng hoặc thay đổi DB có sẵn.
 
-Chưa xác minh Docker Compose hoặc cookie Secure qua HTTPS vì môi trường kiểm thử không có Docker Engine. Trang đăng nhập chỉ là đích tạm thời; NH-04 cần thay bằng form và API đăng nhập thực.
+Chưa xác minh Docker Compose hoặc cookie Secure qua HTTPS thật vì môi trường kiểm thử không có Docker Engine. NH-04 bổ sung kiểm thử Secure cookie bằng cấu hình `APP_ORIGIN` HTTPS.
+
+## NH-04 · Đăng nhập và phiên khách
+
+`POST /api/v1/auth/login` nhận email và mật khẩu, chuẩn hóa email, xác minh Argon2id và chỉ cấp phiên cho CUSTOMER. Tài khoản ADMIN nhận cùng lỗi 401 với thông tin đăng nhập sai. Mã phiên 256-bit ngẫu nhiên chỉ gửi trong cookie `NH_SESSION`; PostgreSQL lưu SHA-256 của mã cùng hạn tuyệt đối 7 ngày. Cookie đặt `HttpOnly`, `SameSite=Lax`, `Path=/api/v1`, và `Secure` khi `APP_ORIGIN` hoặc kết nối có HTTPS. `GET /auth/me` đọc người dùng từ phiên DB và luân phiên token CSRF. Đăng nhập và đăng xuất yêu cầu token CSRF cùng Origin của ứng dụng; khi phiên đổi, token CSRF cũng đổi. `POST /auth/logout` thu hồi phiên, hết hạn cookie và cấp token CSRF mới.
+
+Đích `next` được dùng chỉ khi là URL cùng nguồn có đường dẫn nội bộ. Thử đăng nhập sai trả lỗi tiếng Việt chung; chính sách cho phép 5 lần sai trong cửa sổ 15 phút cho mỗi IP nguồn và mỗi email chuẩn hóa, lần kế tiếp trả 429. Bộ đếm hiện ở bộ nhớ từng tiến trình, nên tự mất khi backend khởi động lại và không được chia sẻ giữa nhiều bản backend; đây là giới hạn của bản MVP.
+
+Kiểm thử dùng PostgreSQL riêng, không dùng DB vận hành. PowerShell với DB `nh04_clean_test` đã tạo/migrate:
+
+```powershell
+$env:DATABASE_URL = "postgresql://postgres@127.0.0.1:54440/nh04_clean_test"
+$env:TEST_DATABASE_URL = $env:DATABASE_URL
+cd backend
+npm run generate
+npm run migrate
+npm run seed:shipping
+npm test
+npm run typecheck
+npm run build
+```
+
+Để chạy Playwright, khởi động backend với `APP_ORIGIN=http://127.0.0.1:5173`, `SESSION_SECRET` thử nghiệm và cùng `DATABASE_URL`, rồi khởi động Vite. Đặt `BASE_URL=http://127.0.0.1:5173` và `CHROMIUM_PATH` tới Chromium cài sẵn trước khi chạy:
+
+```powershell
+cd frontend
+npm run typecheck
+npm run build
+npm test
+```
+
+### Kết quả NH-04
+
+Ngày 15-12-2026, dùng Node 24.24.0, PostgreSQL 17.7 trong cluster và DB mới `nh04_clean_test` ở cổng 54440, cùng Chromium 1200. Đã tạo client Prisma, áp dụng đủ bốn migration trên DB sạch, chạy seed vùng giao; backend đạt 21/21 Vitest/Supertest tests, gồm đăng nhập, role, CSRF và Origin, xoay token, cookie Secure, hết hạn, đăng xuất với cookie cũ, throttling theo IP/email và OpenAPI. Backend typecheck/build đạt. Frontend đạt 12/12 Playwright tests và typecheck/build, gồm form đăng nhập, thông báo lỗi, giữ phiên sau tải lại, đăng xuất và đích nội bộ. Do máy host không có lệnh `npm`, các lệnh chạy qua portable npm CLI `%TEMP%\nh-runtime-1215\package\bin\npm-cli.js`. Mọi ghi dữ liệu thử nghiệm chỉ tới DB `nh04_clean_test`; test tự dọn tài khoản có tiền tố `nh04-`.
+
+Chưa chạy `docker compose up --build` vì môi trường không có Docker Engine. Thử Secure cookie qua cấu hình HTTPS trong kiểm thử API; chưa kiểm tra qua reverse proxy TLS thật.
 
 ## Kết quả NH-01
 

@@ -17,10 +17,10 @@ meta dùng cho danh sách phân trang. page bắt đầu 1. Thứ tự mặc đ�
 | Method và path | Quyền | Đầu vào → data |
 |---|---|---|
 | POST /auth/register | Công khai | fullName,email,password,confirmPassword → id,fullName,email. Email trùng trả 409. |
-| POST /auth/login | Công khai | email,password → user CUSTOMER, đặt cookie |
+| POST /auth/login | Công khai | email,password + CSRF và Origin cùng nguồn → user CUSTOMER, đặt cookie phiên 7 ngày; sai email/mật khẩu hoặc sai vai trò cùng trả 401 |
 | POST /admin/auth/login | Công khai | email,password → user ADMIN, đặt cookie |
-| GET /auth/me | Công khai | → user gồm id,fullName,email,role hoặc null, csrfToken |
-| POST /auth/logout | Đã đăng nhập | Hủy phiên → loggedOut |
+| GET /auth/me | Công khai | Đọc phiên và cấp token CSRF mới → user gồm id,fullName,email,role hoặc null, csrfToken |
+| POST /auth/logout | Khách đăng nhập, CSRF và Origin cùng nguồn | Hủy phiên hiện tại, xóa cookie và xoay token CSRF → loggedOut |
 | POST /auth/change-password | Đã đăng nhập | currentPassword,newPassword,confirmPassword → loggedOut |
 | GET /profile | Khách đăng nhập | → id,fullName,email,phone,defaultAddress,defaultZoneId |
 | PATCH /profile | Khách đăng nhập | fullName,phone,defaultAddress,defaultZoneId từng phần → hồ sơ đã lưu |

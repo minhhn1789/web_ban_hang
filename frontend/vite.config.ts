@@ -10,6 +10,6 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     watch: { usePolling: true },
-    proxy: { "/api": target, "/images": target },
+    proxy: { "/api": { target, xfwd: true }, "/images": target },
   },
 });

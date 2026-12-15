@@ -16,16 +16,32 @@ export const publicUser = z.strictObject({
   id: z.number().int().positive(),
   fullName: z.string(),
   email: z.email(),
+  role: z.enum(["CUSTOMER", "ADMIN"]),
+});
+
+export const loginBody = z.strictObject({
+  email: z.string({ error: "Vui lòng nhập email." }).trim().email("Email không hợp lệ.").max(254, "Email không được quá 254 ký tự."),
+  password: z.string({ error: "Vui lòng nhập mật khẩu." }).min(1, "Vui lòng nhập mật khẩu."),
+});
+
+export const loginSuccess = z.strictObject({
+  success: z.literal(true),
+  data: z.strictObject({ user: publicUser, csrfToken: z.string() }),
+});
+
+export const logoutSuccess = z.strictObject({
+  success: z.literal(true),
+  data: z.strictObject({ loggedOut: z.literal(true) }),
 });
 
 export const registerSuccess = z.strictObject({
   success: z.literal(true),
-  data: publicUser,
+  data: publicUser.omit({ role: true }),
 });
 
 export const meSuccess = z.strictObject({
   success: z.literal(true),
-  data: z.strictObject({ user: z.null(), csrfToken: z.string() }),
+  data: z.strictObject({ user: publicUser.nullable(), csrfToken: z.string() }),
 });
 
 export const apiError = z.strictObject({

@@ -18,8 +18,8 @@ flowchart LR
 
 ## Xác thực
 
-1. Hai cửa đăng nhập kiểm tra đúng vai trò. Băm Argon2id, giới hạn đăng nhập sai theo IP và tài khoản, lỗi đăng nhập chung. Từ chối trường role khi đăng ký.
-2. Tạo mã phiên ngẫu nhiên mới khi đăng nhập, lưu băm trong PostgreSQL. Cookie HttpOnly, SameSite=Lax, Path=/, Secure khi HTTPS. Hết hạn tuyệt đối sau 7 ngày với khách hoặc 8 giờ với admin. Đăng xuất hủy phiên và xóa cookie. Đổi mật khẩu xác minh mật khẩu cũ, thu hồi các phiên và yêu cầu đăng nhập lại.
+1. Hai cửa đăng nhập kiểm tra đúng vai trò. Băm Argon2id, giới hạn đăng nhập sai theo IP và tài khoản, lỗi đăng nhập chung. Chính sách MVP cho đăng nhập khách là 5 lần sai mỗi IP và mỗi email đã chuẩn hóa trong 15 phút; lần tiếp theo trả 429. Bộ đếm hiện ở bộ nhớ từng tiến trình, hết hạn sau 15 phút hoặc mất khi tiến trình khởi động lại. Từ chối trường role khi đăng ký.
+2. Tạo mã phiên ngẫu nhiên mới khi đăng nhập, chỉ lưu SHA-256 của mã trong PostgreSQL. Cookie HttpOnly, SameSite=Lax, Path=/api/v1, Secure khi HTTPS. Hết hạn tuyệt đối sau 7 ngày với khách hoặc 8 giờ với admin. Đăng xuất hủy phiên và xóa cookie. Đổi mật khẩu xác minh mật khẩu cũ, thu hồi các phiên và yêu cầu đăng nhập lại.
 3. Đề xuất token CSRF ký gắn với phiên hoặc cookie tạm trước đăng nhập. GET /auth/me cấp token kể cả khi chưa đăng nhập. Mọi POST/PATCH dùng X-CSRF-Token và kiểm tra nguồn gửi hợp lệ. Lấy token mới khi đổi phiên. Không lưu token phiên trong localStorage.
 4. Từng API kiểm tra quyền. Truy vấn đơn khách theo cả user_id và id. Chỉ xuất các trường được phép, loại băm, mã phiên, lý do nội bộ khỏi phản hồi khách. Không ghi mật khẩu hoặc dữ liệu giao hàng vào log.
 

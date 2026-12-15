@@ -2,8 +2,8 @@ import express from "express";
 import { z } from "zod";
 import type { PrismaClient } from "@prisma/client";
 import { makeCsrfToken, setCsrfCookie, validateCsrf } from "./csrf.js";
-import { apiError, meSuccess, registerSuccess, registrationBody, validationFields } from "./schemas.js";
-import { EmailAlreadyExists, registerCustomer } from "./service.js";
+import { apiError, loginBody, loginSuccess, logoutSuccess, meSuccess, publicUser, registerSuccess, registrationBody, validationFields } from "./schemas.js";
+import { clearSessionCookie, EmailAlreadyExists, findActiveSession, findCustomerSession, hasSessionCookie, InvalidCredentials, loginCustomer, LoginRateLimited, registerCustomer, revokeCustomerSession, setSessionCookie } from "./service.js";
 
 const cacheControl = "no-store";
 
@@ -41,11 +41,71 @@ function validationError(fields: Record<string, string>) {
 
 export function createAuthRouter(db: PrismaClient) {
   const router = express.Router();
-  router.get("/me", (_req, res) => {
+  router.get("/me", async (req, res) => {
+    let user: z.output<typeof publicUser> | null = null;
+    try {
+      const session = await findActiveSession(db, req);
+      user = session?.user ?? null;
+      if (!session && hasSessionCookie(req)) clearSessionCookie(req, res);
+    } catch {
+      res.set("Cache-Control", cacheControl).status(503).json({
+        success: false, error: { code: "DATABASE_UNAVAILABLE", message: "Không thể xác minh phiên đăng nhập." },
+      });
+      return;
+    }
     const csrfToken = makeCsrfToken();
     setCsrfCookie(res, csrfToken);
     res.set("Cache-Control", cacheControl);
-    res.json(meSuccess.parse({ success: true, data: { user: null, csrfToken } }));
+    res.json(meSuccess.parse({ success: true, data: { user, csrfToken } }));
+  });
+
+  router.post("/login", async (req, res) => {
+    res.set("Cache-Control", cacheControl);
+    if (!validateCsrf(req, res)) return;
+    const parsed = loginBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json(validationError(validationFields(parsed.error, req.body)));
+      return;
+    }
+    try {
+      const result = await loginCustomer(db, parsed.data, req.ip ?? req.socket.remoteAddress ?? "unknown");
+      const csrfToken = makeCsrfToken();
+      setSessionCookie(req, res, result.token);
+      setCsrfCookie(res, csrfToken);
+      res.json(loginSuccess.parse({ success: true, data: { user: result.user, csrfToken } }));
+    } catch (error) {
+      if (error instanceof InvalidCredentials) {
+        res.status(401).json({ success: false, error: { code: "INVALID_CREDENTIALS", message: "Email hoặc mật khẩu không đúng." } });
+        return;
+      }
+      if (error instanceof LoginRateLimited) {
+        res.set("Retry-After", "900").status(429).json({ success: false, error: {
+          code: "RATE_LIMITED", message: "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi 15 phút rồi thử lại.",
+        } });
+        return;
+      }
+      res.status(500).json({ success: false, error: { code: "INTERNAL_ERROR", message: "Không thể đăng nhập lúc này." } });
+    }
+  });
+
+  router.post("/logout", async (req, res) => {
+    res.set("Cache-Control", cacheControl);
+    if (!validateCsrf(req, res)) return;
+    try {
+      const session = await findCustomerSession(db, req);
+      if (!session) {
+        if (hasSessionCookie(req)) clearSessionCookie(req, res);
+        res.status(401).json({ success: false, error: { code: "UNAUTHENTICATED", message: "Vui lòng đăng nhập để tiếp tục." } });
+        return;
+      }
+      await revokeCustomerSession(db, req);
+      clearSessionCookie(req, res);
+      const csrfToken = makeCsrfToken();
+      setCsrfCookie(res, csrfToken);
+      res.json(logoutSuccess.parse({ success: true, data: { loggedOut: true } }));
+    } catch {
+      res.status(500).json({ success: false, error: { code: "INTERNAL_ERROR", message: "Không thể đăng xuất lúc này." } });
+    }
   });
 
   router.post("/register", async (req, res) => {
@@ -98,18 +158,65 @@ export function authOpenApiPaths() {
   return {
     "/api/v1/auth/me": {
       get: {
-        summary: "Lấy CSRF token cho trang đăng ký",
+        summary: "Đọc người dùng phiên hiện tại và cấp token CSRF mới",
         responses: {
           200: {
             ...csrfResponse,
             headers: {
               ...csrfResponse.headers,
               "Set-Cookie": {
-                description: "Cookie CSRF HttpOnly, SameSite=Lax, thời hạn một giờ.",
+                description: "Cookie CSRF HttpOnly, SameSite=Lax, thời hạn một giờ; token mới được cấp mỗi lần gọi.",
                 schema: { type: "string" },
               },
             },
           },
+        },
+      },
+    },
+    "/api/v1/auth/login": {
+      post: {
+        summary: "Đăng nhập khách hàng",
+        description: "Chỉ tài khoản CUSTOMER có thể đăng nhập. Giới hạn 5 lần sai trong 15 phút theo IP và email chuẩn hóa.",
+        parameters: [
+          { in: "cookie", name: "NH_CSRF", required: true, schema: { type: "string" } },
+          { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } },
+          { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } },
+        ],
+        requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(loginBody), example: { email: "an@example.com", password: "hoa-tuoi-2026" } } } },
+        responses: {
+          200: {
+            ...response("Đăng nhập thành công", loginSuccess, { success: true, data: {
+              user: { id: 1, fullName: "Nguyễn An", email: "an@example.com", role: "CUSTOMER" }, csrfToken: "rotated-csrf-token",
+            } }),
+            headers: {
+              "Cache-Control": { required: true, schema: { type: "string", const: cacheControl }, example: cacheControl },
+              "Set-Cookie": { description: "Phiên HttpOnly, SameSite=Lax, hết hạn tuyệt đối sau 7 ngày; Secure khi HTTPS.", schema: { type: "string" } },
+            },
+          },
+          401: documentedError("Email hoặc mật khẩu không đúng", "INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng.", 401),
+          403: documentedError("CSRF không hợp lệ", "CSRF_INVALID", "Yêu cầu không hợp lệ.", 403),
+          422: documentedError("Dữ liệu không hợp lệ", "VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin.", 422),
+          429: documentedError("Thử đăng nhập quá nhiều", "RATE_LIMITED", "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi 15 phút rồi thử lại.", 429),
+        },
+      },
+    },
+    "/api/v1/auth/logout": {
+      post: {
+        summary: "Đăng xuất khách hàng",
+        description: "Thu hồi phiên hiện tại, xóa cookie phiên và cấp CSRF token mới.",
+        parameters: [
+          { in: "cookie", name: "NH_SESSION", required: true, schema: { type: "string" } },
+          { in: "cookie", name: "NH_CSRF", required: true, schema: { type: "string" } },
+          { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } },
+          { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } },
+        ],
+        responses: {
+          200: { ...response("Đã đăng xuất", logoutSuccess, { success: true, data: { loggedOut: true } }), headers: {
+            "Cache-Control": { required: true, schema: { type: "string", const: cacheControl }, example: cacheControl },
+            "Set-Cookie": { description: "Xóa cookie phiên và thay token CSRF.", schema: { type: "string" } },
+          } },
+          401: documentedError("Phiên đăng nhập không còn hợp lệ", "UNAUTHENTICATED", "Vui lòng đăng nhập để tiếp tục.", 401),
+          403: documentedError("CSRF không hợp lệ", "CSRF_INVALID", "Yêu cầu không hợp lệ.", 403),
         },
       },
     },
