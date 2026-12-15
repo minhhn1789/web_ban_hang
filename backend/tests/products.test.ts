@@ -94,6 +94,26 @@ describeWithDatabase("mẫu hoa NH-09 qua API", () => {
     expect(list.body.meta).toMatchObject({ page: 1, pageSize: 10 });
   });
 
+  test("kết hợp tìm theo mã với bộ lọc hết hàng trước khi phân trang", async () => {
+    const { client, csrfToken } = await adminClient();
+    const category = await categoryId();
+    const image = await png(24, 12);
+    const soldOut = await uploadProduct(client, csrfToken, category, image, {
+      name: `${prefix}Mẫu tìm theo mã hết hàng`, stock: "0",
+    }).expect(201);
+    await uploadProduct(client, csrfToken, category, image, {
+      name: `${prefix}Mẫu tìm theo mã còn hàng`, stock: "4",
+    }).expect(201);
+    await uploadProduct(client, csrfToken, category, image, {
+      name: `${prefix}Mẫu khác hết hàng`, stock: "0",
+    }).expect(201);
+
+    const result = await client.get(`/api/v1/admin/products?q=${soldOut.body.data.code}&outOfStock=true&page=1`).expect(200);
+    expect(result.body.data).toHaveLength(1);
+    expect(result.body.data[0]).toMatchObject({ id: soldOut.body.data.id, code: soldOut.body.data.code, stock: 0 });
+    expect(result.body.meta).toMatchObject({ page: 1, pageSize: 10, total: 1, totalPages: 1 });
+  });
+
   test("từ chối dữ liệu sai, thiếu quyền, nhiều ảnh, ảnh giả và ảnh quá 5 MB", async () => {
     const { client, csrfToken } = await adminClient();
     const category = await categoryId();
