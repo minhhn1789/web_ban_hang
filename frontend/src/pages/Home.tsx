@@ -83,6 +83,7 @@ export function Home() {
         </p>
         <p className="mt-3 text-sm text-[#55665d]">Tự động kiểm tra lại sau mỗi 5 giây.</p>
         <div className="mt-8 flex flex-wrap items-center gap-4">
+          <a className="rounded-xl bg-[#253d31] px-5 py-3 text-sm font-medium text-white" href="/products">Khám phá mẫu hoa</a>
           {auth?.user ? (
             <>
               <a href="/account" className="underline">Xin chào, {auth.user.fullName}</a>

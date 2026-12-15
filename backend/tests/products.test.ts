@@ -73,6 +73,37 @@ function uploadProduct(client: AdminClient, csrfToken: string, category: number,
 }
 
 describeWithDatabase("mẫu hoa NH-09 qua API", () => {
+  test("danh sách công khai lọc theo tên không dấu, loại mẫu ẩn và không lộ tồn kho", async () => {
+    const visibleCategory = await categoryId(`${prefix}Hoa Hồng`);
+    const hiddenCategory = await db!.category.create({ data: { name: `${prefix}Nhóm ẩn`, isVisible: false } });
+    const create = (data: { categoryId: number; name: string; stock: number; isVisible?: boolean }) => db!.product.create({ data: {
+      categoryId: data.categoryId, name: data.name, description: "Hoa tươi theo mẫu", imageKey: `${randomUUID()}.webp`, price: 490000,
+      stock: data.stock, isVisible: data.isVisible ?? true,
+    } });
+    const soldOut = await create({ categoryId: visibleCategory, name: `${prefix}Hoa Hồng Đỏ`, stock: 0 });
+    await create({ categoryId: visibleCategory, name: `${prefix}Hoa Hồng Ẩn`, stock: 4, isVisible: false });
+    await create({ categoryId: hiddenCategory.id, name: `${prefix}Hoa Hồng Nhóm Ẩn`, stock: 5 });
+
+    const result = await request(app!).get("/api/v1/products?q=hoa hong&categoryId=" + visibleCategory + "&minPrice=490000&maxPrice=490000&page=1").expect(200);
+    expect(result.body.data).toHaveLength(1);
+    expect(result.body.data[0]).toMatchObject({ id: soldOut.id, inStock: false, category: { id: visibleCategory } });
+    expect(result.body.data[0]).not.toHaveProperty("stock");
+    expect(result.body.meta).toMatchObject({ page: 1, pageSize: 12, total: 1, totalPages: 1 });
+  });
+  test("phân trang 12 mẫu giá trùng ổn định và không lặp sản phẩm", async () => {
+    const category = await categoryId(`${prefix}Trang hoa`);
+    const products = await Promise.all(Array.from({ length: 25 }, (_, index) => db!.product.create({ data: {
+      categoryId: category, name: `${prefix}Mẫu giá trùng ${index + 1}`, description: "Hoa tươi theo mẫu",
+      imageKey: `${randomUUID()}.webp`, price: 490000, stock: 1,
+    } })));
+
+    const pages = await Promise.all([1, 2, 3].map((page) => request(app!).get(`/api/v1/products?categoryId=${category}&sort=priceAsc&page=${page}`).expect(200)));
+    expect(pages.map((page) => page.body.data.length)).toEqual([12, 12, 1]);
+    for (const page of pages) expect(page.body.meta).toMatchObject({ pageSize: 12, total: 25, totalPages: 3 });
+    const ids = pages.flatMap((page) => page.body.data.map((item: { id: number }) => item.id));
+    expect(ids).toEqual(products.map(({ id }) => id).sort((a, b) => a - b));
+    expect(new Set(ids).size).toBe(25);
+  });
   test("tạo mẫu, lưu mã SP, lưu ảnh WebP đúng kích thước và hiển thị trong danh sách quản trị", async () => {
     const { client, csrfToken } = await adminClient();
     const category = await categoryId();

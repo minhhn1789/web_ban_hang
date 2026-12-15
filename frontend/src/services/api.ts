@@ -122,6 +122,21 @@ export type Product = {
   isFeatured: boolean; version: number; createdAt: string; updatedAt: string;
 };
 export type ProductPage = { items: Product[]; page: number; pageSize: number; total: number; totalPages: number };
+export type StoreProduct = { id: number; code: string; name: string; price: number; imageUrl: string; category: { id: number; name: string }; inStock: boolean; isFeatured: boolean };
+export type StoreProductPage = { items: StoreProduct[]; page: number; pageSize: number; total: number; totalPages: number };
+
+export async function getStoreProducts(input: { q?: string; categoryId?: number; minPrice?: number; maxPrice?: number; sort?: "newest" | "priceAsc" | "priceDesc"; featured?: boolean; page: number }, signal?: AbortSignal): Promise<StoreProductPage> {
+  const params = new URLSearchParams({ page: String(input.page) });
+  if (input.q) params.set("q", input.q);
+  if (input.categoryId) params.set("categoryId", String(input.categoryId));
+  if (input.minPrice !== undefined) params.set("minPrice", String(input.minPrice));
+  if (input.maxPrice !== undefined) params.set("maxPrice", String(input.maxPrice));
+  if (input.sort) params.set("sort", input.sort);
+  if (input.featured !== undefined) params.set("featured", String(input.featured));
+  const response = await fetch(`/api/v1/products?${params}`, { credentials: "same-origin", cache: "no-store", signal });
+  const body = await readJson(response) as { data: StoreProduct[]; meta: Omit<StoreProductPage, "items"> };
+  return { items: body.data, ...body.meta };
+}
 
 export async function getPublicCategories(): Promise<PublicCategory[]> {
   const response = await fetch("/api/v1/categories", { credentials: "same-origin", cache: "no-store" });

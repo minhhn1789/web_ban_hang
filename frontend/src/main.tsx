@@ -4,6 +4,7 @@ import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
 import { Account } from "./pages/Account";
 import { AdminPage } from "./pages/Admin";
+import { Products } from "./pages/Products";
 import "./style.css";
 
 const path = window.location.pathname.replace(/\/$/, "") || "/";
@@ -12,12 +13,13 @@ const categoriesPage = path === "/admin/categories";
 const productsPage = path === "/admin/products";
 const productCreatePage = path === "/admin/products/create";
 const productEditMatch = path.match(/^\/admin\/products\/([1-9]\d*)\/edit$/);
-document.title = path === "/admin/login" ? "Nhà Hoa · Đăng nhập quản trị" : categoriesPage ? "Nhà Hoa · Danh mục" : adminPage ? "Nhà Hoa · Quản trị" : path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/account" ? "Nhà Hoa · Hồ sơ" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
+document.title = path === "/admin/login" ? "Nhà Hoa · Đăng nhập quản trị" : categoriesPage ? "Nhà Hoa · Danh mục" : adminPage ? "Nhà Hoa · Quản trị" : path === "/products" ? "Nhà Hoa · Mẫu hoa" : path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/account" ? "Nhà Hoa · Hồ sơ" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
 createRoot(document.getElementById("root")!).render(
   adminPage ? <AdminPage loginPage={path === "/admin/login"} categoriesPage={categoriesPage} productsPage={productsPage} productCreatePage={productCreatePage} productEditId={productEditMatch ? Number(productEditMatch[1]) : undefined} />
     : path === "/register" ? <Register />
     : path === "/login" ? <Login />
       : path === "/account" ? <Account />
+      : path === "/products" ? <Products />
       : path === "/" ? <Home /> : (
           <main className="grid min-h-svh place-items-center bg-[#f8f5ef] px-5 text-center text-[#253d31]">
             <section>
