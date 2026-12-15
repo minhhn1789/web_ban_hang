@@ -32,7 +32,7 @@ meta dùng cho danh sách phân trang. page bắt đầu 1. Thứ tự mặc đ�
 | GET /products | q,categoryId,minPrice,maxPrice,sort=newest/priceAsc/priceDesc,featured,page → danh sách 12/trang. Trang chủ lấy tối đa 8 mỗi nhóm. |
 | GET /products/:id | → thẻ sản phẩm, description và related tối đa 4 thẻ |
 | GET /categories | → các danh mục hiện, mỗi mục id,name,code |
-| GET /shipping-zones | → id,code,fee của ba vùng |
+| GET /shipping-zones | → `{success:true,data:[{id,code,fee}]}` của ba vùng theo thứ tự FL, LC, TL. Khi PostgreSQL lỗi trả 503 `DATABASE_UNAVAILABLE`. |
 
 Thẻ gồm id,code,name,price,imageUrl,category,inStock,isFeatured. Không trả stock cho khách. Áp điều kiện hiện của cả danh mục và mẫu cho mọi truy vấn công khai. Tìm tên chuẩn hóa dấu và hoa thường ở cả hai phía trước phân trang. Giá lọc tính cả hai đầu.
 
