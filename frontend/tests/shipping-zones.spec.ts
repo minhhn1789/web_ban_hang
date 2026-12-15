@@ -1,20 +1,26 @@
 import { expect, test } from "@playwright/test";
 
 test("Trang chủ tải phí giao từ API, báo lỗi và cho thử lại", async ({ page }) => {
+  let releaseFailure!: () => void;
+  const failureGate = new Promise<void>(resolve => {
+    releaseFailure = resolve;
+  });
+
   await page.route("**/api/v1/shipping-zones", async route => {
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await failureGate;
     await route.fulfill({
-    status: 503,
-    json: {
-      success: false,
-      error: { code: "DATABASE_UNAVAILABLE", message: "Không thể kết nối PostgreSQL." },
-    },
+      status: 503,
+      json: {
+        success: false,
+        error: { code: "DATABASE_UNAVAILABLE", message: "Không thể kết nối PostgreSQL." },
+      },
     });
   });
 
   await page.goto("/");
   const zones = page.getByRole("region", { name: "Phí giao theo vùng" });
   await expect(zones).toContainText("Đang tải phí giao…");
+  releaseFailure();
   await expect(page.getByRole("alert")).toHaveText("Không thể tải phí giao. Vui lòng thử lại.");
 
   await page.unroute("**/api/v1/shipping-zones");

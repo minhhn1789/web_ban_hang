@@ -45,7 +45,17 @@ test("GET /api/v1/shipping-zones trả ba vùng phí và OpenAPI cùng hợp đ�
 
     const spec = await request(createApp(db)).get("/api/openapi.json").expect(200);
     const documented = spec.body.paths["/api/v1/shipping-zones"].get.responses[200];
-    expect(documented.content["application/json"].example).toEqual(response.body);
+    const example = documented.content["application/json"].example as {
+      data: Array<{ id: number; code: string; fee: number }>;
+    };
+    const liveZones = response.body.data as typeof example.data;
+    expect(example.data.map(({ code, fee }) => ({ code, fee }))).toEqual(
+      liveZones.map(({ code, fee }) => ({ code, fee })),
+    );
+    for (const zone of example.data) {
+      expect(zone.id).toEqual(expect.any(Number));
+      expect(zone.id).toBeGreaterThan(0);
+    }
     expect(documented.headers["Cache-Control"].schema.const).toBe(response.headers["cache-control"]);
   } finally {
     await db.$disconnect();

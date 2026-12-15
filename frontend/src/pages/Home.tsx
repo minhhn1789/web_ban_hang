@@ -65,6 +65,7 @@ export function Home() {
           {messages[status]}
         </p>
         <p className="mt-3 text-sm text-[#55665d]">Tự động kiểm tra lại sau mỗi 5 giây.</p>
+        <a className="mt-8 w-fit rounded-xl bg-[#253d31] px-5 py-3 text-sm font-medium text-white" href="/register">Tạo tài khoản khách hàng</a>
         <section aria-labelledby="shipping-heading" aria-busy={zonesState === "loading"} className="mt-10">
           <h2 id="shipping-heading" className="text-xl">Phí giao theo vùng</h2>
           {zonesState === "loading" && <p role="status" className="mt-3 text-sm">Đang tải phí giao…</p>}
