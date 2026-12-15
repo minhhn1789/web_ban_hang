@@ -82,6 +82,11 @@ const publicProductPage = z.strictObject({
   success: z.literal(true), data: z.array(publicProduct),
   meta: z.strictObject({ page: z.number().int(), pageSize: z.literal(12), total: z.number().int(), totalPages: z.number().int() }),
 });
+const publicProductDetail = z.strictObject({
+  success: z.literal(true), data: publicProduct.extend({
+    description: z.string(), related: z.array(publicProduct).max(4),
+  }),
+});
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: maxFileSize, files: 1, fields: 10 } });
 
 function validationError(fields: Record<string, string>) {
@@ -139,6 +144,28 @@ export function createProductRouter(db: PrismaClient) {
         category: item.category, inStock: item.stock > 0, isFeatured: item.isFeatured,
       }));
       res.json(publicProductPage.parse({ success: true, data: items, meta: { page, pageSize: 12, total: filtered.length, totalPages: Math.ceil(filtered.length / 12) } }));
+    } catch { sendUnavailable(res); }
+  });
+  router.get("/api/v1/products/:id", async (req, res) => {
+    res.set("Cache-Control", cacheControl);
+    const id = z.coerce.number().int().positive().safeParse(req.params.id);
+    if (!id.success) { res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Không tìm thấy mẫu hoa." } }); return; }
+    try {
+      const product = await db.product.findFirst({
+        where: { id: id.data, isVisible: true, category: { isVisible: true } },
+        include: { category: { select: { id: true, name: true } } },
+      });
+      if (!product) { res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Không tìm thấy mẫu hoa." } }); return; }
+      const related = await db.product.findMany({
+        where: { categoryId: product.categoryId, id: { not: product.id }, isVisible: true, category: { isVisible: true } },
+        include: { category: { select: { id: true, name: true } } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 4,
+      });
+      const toPublicCard = (item: typeof product) => ({
+        id: item.id, code: productCode(item.id), name: item.name, price: item.price, imageUrl: `/images/${item.imageKey}`,
+        category: item.category, inStock: item.stock > 0, isFeatured: item.isFeatured,
+      });
+      res.json(publicProductDetail.parse({ success: true, data: { ...toPublicCard(product), description: product.description, related: related.map(toPublicCard) } }));
     } catch { sendUnavailable(res); }
   });
   router.get("/images/:key", async (req, res) => {
@@ -367,6 +394,11 @@ export function productOpenApiPaths() {
     ], responses: {
       200: { description: "Danh sách 12 mẫu đang hiển thị, không có số tồn", content: { "application/json": { schema: z.toJSONSchema(publicProductPage), example: publicExample } } },
       422: errorPayload("Tham số không hợp lệ", "VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin."),
+      503: errorPayload("Không tải được mẫu", "DATABASE_UNAVAILABLE", "Không thể tải mẫu hoa lúc này."),
+    } } },
+    "/api/v1/products/{id}": { get: { summary: "Đọc chi tiết mẫu hoa công khai", parameters: [productIdParameter], responses: {
+      200: { description: "Chi tiết mẫu hoa cùng tối đa bốn mẫu liên quan; không trả số tồn", content: { "application/json": { schema: z.toJSONSchema(publicProductDetail), example: { success: true, data: { ...publicExample.data[0], description: "Bó hoa hồng tươi, gói giấy kraft.", related: [] } } } } },
+      404: errorPayload("Không tìm thấy mẫu", "NOT_FOUND", "Không tìm thấy mẫu hoa."),
       503: errorPayload("Không tải được mẫu", "DATABASE_UNAVAILABLE", "Không thể tải mẫu hoa lúc này."),
     } } },
     "/api/v1/admin/products": {

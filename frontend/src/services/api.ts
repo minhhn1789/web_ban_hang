@@ -123,6 +123,7 @@ export type Product = {
 };
 export type ProductPage = { items: Product[]; page: number; pageSize: number; total: number; totalPages: number };
 export type StoreProduct = { id: number; code: string; name: string; price: number; imageUrl: string; category: { id: number; name: string }; inStock: boolean; isFeatured: boolean };
+export type StoreProductDetail = StoreProduct & { description: string; related: StoreProduct[] };
 export type StoreProductPage = { items: StoreProduct[]; page: number; pageSize: number; total: number; totalPages: number };
 
 export async function getStoreProducts(input: { q?: string; categoryId?: number; minPrice?: number; maxPrice?: number; sort?: "newest" | "priceAsc" | "priceDesc"; featured?: boolean; page: number }, signal?: AbortSignal): Promise<StoreProductPage> {
@@ -136,6 +137,12 @@ export async function getStoreProducts(input: { q?: string; categoryId?: number;
   const response = await fetch(`/api/v1/products?${params}`, { credentials: "same-origin", cache: "no-store", signal });
   const body = await readJson(response) as { data: StoreProduct[]; meta: Omit<StoreProductPage, "items"> };
   return { items: body.data, ...body.meta };
+}
+
+export async function getStoreProduct(id: number, signal?: AbortSignal): Promise<StoreProductDetail> {
+  const response = await fetch(`/api/v1/products/${id}`, { credentials: "same-origin", cache: "no-store", signal });
+  const body = await readJson(response) as { data: StoreProductDetail };
+  return body.data;
 }
 
 export async function getPublicCategories(): Promise<PublicCategory[]> {

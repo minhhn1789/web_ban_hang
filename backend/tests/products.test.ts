@@ -73,6 +73,44 @@ function uploadProduct(client: AdminClient, csrfToken: string, category: number,
 }
 
 describeWithDatabase("mẫu hoa NH-09 qua API", () => {
+  test("chi tiết công khai giữ sản phẩm hết hàng, ẩn mẫu không bán và chỉ trả bốn mẫu liên quan", async () => {
+    const category = await categoryId(`${prefix}Hoa cùng nhóm`);
+    const otherCategory = await categoryId(`${prefix}Nhóm khác`);
+    const hiddenCategory = await db!.category.create({ data: { name: `${prefix}Nhóm kín`, isVisible: false } });
+    const create = (data: { categoryId: number; name: string; stock?: number; isVisible?: boolean }) => db!.product.create({ data: {
+      categoryId: data.categoryId, name: data.name, description: "Mô tả mẫu hoa", imageKey: `${randomUUID()}.webp`, price: 490000,
+      stock: data.stock ?? 5, isVisible: data.isVisible ?? true,
+    } });
+    const current = await create({ categoryId: category, name: `${prefix}Mẫu hiện tại`, stock: 0 });
+    const related = await Promise.all(Array.from({ length: 6 }, (_, index) => create({ categoryId: category, name: `${prefix}Mẫu liên quan ${index + 1}` })));
+    await create({ categoryId: category, name: `${prefix}Mẫu ẩn`, isVisible: false });
+    await create({ categoryId: hiddenCategory.id, name: `${prefix}Thuộc nhóm ẩn` });
+    await create({ categoryId: otherCategory, name: `${prefix}Khác nhóm` });
+
+    const response = await request(app!).get(`/api/v1/products/${current.id}`).expect(200);
+    expect(response.body.data).toMatchObject({ id: current.id, inStock: false, category: { id: category } });
+    expect(response.body.data).not.toHaveProperty("stock");
+    expect(response.body.data.related).toHaveLength(4);
+    expect(response.body.data.related.map((item: { id: number }) => item.id)).not.toContain(current.id);
+    expect(response.body.data.related.map((item: { id: number }) => item.id)).not.toContain(related[0].id);
+    expect(response.body.data.related.every((item: { category: { id: number } }) => item.category.id === category)).toBe(true);
+    expect(response.body.data.related.every((item: { isVisible?: boolean; stock?: number }) => item.isVisible === undefined && item.stock === undefined)).toBe(true);
+  });
+
+  test("chi tiết công khai trả 404 cho mẫu không tồn tại, mẫu ẩn và mẫu thuộc nhóm ẩn", async () => {
+    const visibleCategory = await categoryId(`${prefix}Nhóm hiện`);
+    const hiddenCategory = await db!.category.create({ data: { name: `${prefix}Nhóm ẩn`, isVisible: false } });
+    const hiddenProduct = await db!.product.create({ data: {
+      categoryId: visibleCategory, name: `${prefix}Mẫu ẩn`, description: "Mô tả", imageKey: `${randomUUID()}.webp`, price: 1, stock: 1, isVisible: false,
+    } });
+    const hiddenParentProduct = await db!.product.create({ data: {
+      categoryId: hiddenCategory.id, name: `${prefix}Mẫu trong nhóm ẩn`, description: "Mô tả", imageKey: `${randomUUID()}.webp`, price: 1, stock: 1, isVisible: true,
+    } });
+    await request(app!).get("/api/v1/products/2147483647").expect(404);
+    await request(app!).get(`/api/v1/products/${hiddenProduct.id}`).expect(404);
+    await request(app!).get(`/api/v1/products/${hiddenParentProduct.id}`).expect(404);
+  });
+
   test("danh sách công khai lọc theo tên không dấu, loại mẫu ẩn và không lộ tồn kho", async () => {
     const visibleCategory = await categoryId(`${prefix}Hoa Hồng`);
     const hiddenCategory = await db!.category.create({ data: { name: `${prefix}Nhóm ẩn`, isVisible: false } });
