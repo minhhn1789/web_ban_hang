@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { getStoreProduct, RequestError, type StoreProductDetail } from "../services/api";
+import { getAuthState, getStoreProduct, RequestError, type StoreProductDetail } from "../services/api";
+import { StoreHeader } from "../layouts/StoreHeader";
+import { addToCart } from "../services/cart";
 
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 
@@ -16,6 +18,8 @@ export function ProductDetail({ productId }: { productId: number }) {
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const [cartMessage, setCartMessage] = useState("");
+  const [cartIdentityReady, setCartIdentityReady] = useState(false);
 
   async function load(signal?: AbortSignal) {
     setLoading(true); setError(""); setNotFound(false);
@@ -31,6 +35,7 @@ export function ProductDetail({ productId }: { productId: number }) {
   }
 
   useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [productId]);
+  useEffect(() => { void getAuthState().then(() => setCartIdentityReady(true)).catch(() => setCartMessage("Không thể kiểm tra phiên. Vui lòng tải lại trang trước khi thêm giỏ hàng.")); }, []);
 
   if (loading) return <main className="min-h-svh bg-[#f8f5ef] px-5 py-16 text-center text-[#253d31]"><p role="status">Đang tải mẫu hoa…</p></main>;
   if (error || !product) return <main className="grid min-h-svh place-items-center bg-[#f8f5ef] px-5 text-center text-[#253d31]"><section><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">{notFound ? "404" : "Nhà Hoa"}</p><h1 className="my-3 font-serif text-3xl">{notFound ? "Không tìm thấy mẫu hoa" : "Chưa tải được mẫu hoa"}</h1><p role="alert" className="text-sm text-[#55665d]">{error}</p>{!notFound && <button type="button" onClick={() => void load()} className="mt-5 min-h-11 rounded-full border border-[#253d31]/25 px-5 text-sm underline">Thử tải lại</button>}<a href="/products" className="mt-5 block text-sm underline">Quay lại bộ sưu tập</a></section></main>;
@@ -39,7 +44,7 @@ export function ProductDetail({ productId }: { productId: number }) {
   function setPositiveQuantity(value: number) { setQuantity(Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1); }
 
   return <main className="min-h-svh bg-[#f8f5ef] text-[#253d31]">
-    <header className="border-b border-[#253d31]/10"><nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5" aria-label="Điều hướng chính"><a href="/" className="font-serif text-2xl">Nhà Hoa</a><div className="flex gap-5 text-sm"><a className="underline underline-offset-4" href="/products">Tìm hoa</a><a href="/login">Tài khoản</a></div></nav></header>
+    <StoreHeader />
     <section className="mx-auto max-w-7xl px-5 pb-10 pt-6">
       <nav aria-label="Đường dẫn trang" className="mb-7 text-sm text-[#55665d]"><a href="/" className="underline">Trang chủ</a><span className="mx-2" aria-hidden="true">/</span><a href="/products" className="underline">Mẫu hoa</a><span className="mx-2" aria-hidden="true">/</span><span aria-current="page">{product.name}</span></nav>
       <div className="grid gap-8 md:grid-cols-2 md:gap-12">
@@ -59,10 +64,19 @@ export function ProductDetail({ productId }: { productId: number }) {
             </div>
           </fieldset>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            <button type="button" disabled className="min-h-12 rounded-full bg-[#253d31] px-5 text-sm font-medium text-white opacity-60 disabled:cursor-not-allowed">Thêm vào giỏ</button>
+            <button type="button" disabled={soldOut || !cartIdentityReady} onClick={async () => {
+              try {
+                const state = await getAuthState();
+                const userId = state.user?.role === "CUSTOMER" ? state.user.id : null;
+                addToCart(userId, product.id, quantity);
+                setCartMessage(`${product.name} đã được thêm vào giỏ.`);
+              } catch {
+                setCartMessage("Không thể kiểm tra phiên hoặc lưu giỏ hàng. Vui lòng thử lại.");
+              }
+            }} className="min-h-12 rounded-full bg-[#253d31] px-5 text-sm font-medium text-white transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60">Thêm vào giỏ</button>
             <button type="button" disabled className="min-h-12 rounded-full border border-[#253d31]/30 px-5 text-sm font-medium opacity-60 disabled:cursor-not-allowed">Mua ngay</button>
           </div>
-          <p className="mt-3 text-xs text-[#69786f]">{soldOut ? "Mẫu hoa hiện đã hết hàng." : "Tính năng giỏ hàng và mua ngay sẽ sớm khả dụng."}</p>
+          <p className="mt-3 text-xs text-[#69786f]" role="status">{cartMessage || (soldOut ? "Mẫu hoa hiện đã hết hàng." : "Giá và tình trạng được cập nhật khi xem giỏ hàng.")}</p>
         </div>
       </div>
     </section>
