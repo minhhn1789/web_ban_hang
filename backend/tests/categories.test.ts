@@ -45,6 +45,9 @@ describeWithDatabase("danh mục NH-08", () => {
     const created = await client.post("/api/v1/admin/categories").set("X-CSRF-Token", csrfToken)
       .send({ name: `  ${prefix}Sinh nhật  `, isVisible: true }).expect(201);
     expect(created.body.data).toMatchObject({ code: expect.stringMatching(/^DM\d{6,}$/), name: `${prefix}Sinh nhật`, isVisible: true });
+    const codeFragment = created.body.data.code.slice(3, 6);
+    const codeSearch = await client.get(`/api/v1/admin/categories?q=${codeFragment}`).expect(200);
+    expect(codeSearch.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ id: created.body.data.id })]));
 
     await client.patch(`/api/v1/admin/categories/${created.body.data.id}`).set("X-CSRF-Token", csrfToken)
       .send({ name: `${prefix}Kỷ niệm` }).expect(200);

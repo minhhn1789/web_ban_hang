@@ -16,6 +16,7 @@ export function AdminCategories({ auth }: Props) {
   const [visibility, setVisibility] = useState("all");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [editing, setEditing] = useState<Category | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirming, setConfirming] = useState<Category | null>(null);
@@ -73,9 +74,11 @@ export function AdminCategories({ auth }: Props) {
     }
     setSaving(true);
     try {
+      const action = editing ? "đã cập nhật" : "đã tạo";
       if (editing) await updateAdminCategory(editing.id, { name: normalized }, auth.csrfToken);
       else await createAdminCategory({ name: normalized, isVisible: visible }, auth.csrfToken);
       setDialogOpen(false);
+      setSuccessMessage(`Danh mục ${action} thành công.`);
       await load();
     } catch (cause) {
       if (cause instanceof RequestError) {
@@ -91,6 +94,7 @@ export function AdminCategories({ auth }: Props) {
     setFormError("");
     try {
       await updateAdminCategory(confirming.id, { isVisible: !confirming.isVisible }, auth.csrfToken);
+      setSuccessMessage(`Đã ${confirming.isVisible ? "ẩn" : "hiện"} danh mục thành công.`);
       setConfirmOpen(false); setConfirming(null);
       await load();
     } catch (cause) {
@@ -113,7 +117,7 @@ export function AdminCategories({ auth }: Props) {
     <section aria-label="Danh sách danh mục" className="mt-8 rounded-2xl border border-[#e3e4dc] bg-white p-4 sm:p-6">
       <form onSubmit={submitSearch} className="mb-5 flex flex-col gap-3 sm:flex-row">
         <label className="sr-only" htmlFor="category-search">Tìm theo tên hoặc mã danh mục</label>
-        <input id="category-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm tên hoặc mã DM…"
+        <input id="category-search" value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm tên hoặc mã DM…"
           className="min-w-0 flex-1 rounded-xl border border-[#d8ddd8] bg-[#fffdfa] px-4 py-3 outline-none focus:border-[#253d31] focus:ring-2 focus:ring-[#253d31]/15" />
         <label className="sr-only" htmlFor="category-visibility">Lọc trạng thái hiển thị</label>
         <select id="category-visibility" value={visibility} onChange={(event) => { setVisibility(event.target.value); setPage(1); }}
@@ -123,6 +127,7 @@ export function AdminCategories({ auth }: Props) {
         <button className="rounded-xl border border-[#253d31] px-5 py-3 font-medium hover:bg-[#f8f5ef]">Tìm kiếm</button>
       </form>
 
+      {successMessage && <p role="status" className="mb-4 text-sm text-[#31764e]">{successMessage}</p>}
       {loading ? <p role="status" className="py-12 text-center text-sm text-[#55665d]">Đang tải danh mục…</p>
         : loadError ? <div className="py-12 text-center"><p role="alert" className="text-sm text-[#a25360]">{loadError}</p>
           <button type="button" onClick={() => void load()} className="mt-4 rounded-lg border px-4 py-2 text-sm">Thử lại</button></div>
@@ -157,7 +162,7 @@ export function AdminCategories({ auth }: Props) {
           <button type="button" aria-label="Đóng hộp thoại" onClick={() => setDialogOpen(false)} className="rounded-lg px-3 py-2 text-xl">×</button></div>
         {editing && <p className="mt-5 font-mono text-xs text-[#55665d]">Mã {editing.code}</p>}
         <div className="mt-5"><label htmlFor="category-name" className="mb-2 block text-sm font-medium">Tên danh mục</label>
-          <input id="category-name" autoFocus value={name} maxLength={120} onChange={(event) => setName(event.target.value)} aria-invalid={Boolean(fieldError)} aria-describedby={fieldError ? "category-name-error" : undefined}
+          <input id="category-name" autoFocus value={name} maxLength={100} onChange={(event) => setName(event.target.value)} aria-invalid={Boolean(fieldError)} aria-describedby={fieldError ? "category-name-error" : undefined}
             className="w-full rounded-xl border border-[#d8ddd8] bg-[#fffdfa] px-4 py-3 outline-none focus:border-[#253d31] focus:ring-2 focus:ring-[#253d31]/15" />
           <p className="mt-1 text-xs text-[#68776e]">Từ 2 đến 100 ký tự.</p>
           {fieldError && <p id="category-name-error" role="alert" className="mt-2 text-sm text-[#a25360]">{fieldError}</p>}</div>

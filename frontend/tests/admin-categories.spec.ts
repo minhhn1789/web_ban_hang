@@ -34,7 +34,7 @@ test("NH-08: tìm, tạo, sửa, ẩn rồi hiện danh mục bằng API quản 
   await page.goto("/admin/categories");
   await expect(page.getByRole("heading", { name: "Danh mục", level: 1 })).toBeVisible();
   await expect(page.getByText("DM000012")).toBeVisible();
-  await page.getByLabel("Tìm theo tên hoặc mã danh mục").fill("DM000012");
+  await page.getByLabel("Tìm theo tên hoặc mã danh mục").fill("00012");
   await page.getByRole("button", { name: "Tìm kiếm" }).click();
   await expect(page.getByText("Sinh nhật")).toBeVisible();
   await page.getByLabel("Tìm theo tên hoặc mã danh mục").fill("");
@@ -43,19 +43,23 @@ test("NH-08: tìm, tạo, sửa, ẩn rồi hiện danh mục bằng API quản 
   await page.getByRole("button", { name: "Thêm danh mục" }).click();
   await page.getByLabel("Tên danh mục").fill("  Kỷ niệm  ");
   await page.getByRole("button", { name: "Lưu danh mục" }).click();
+  await expect(page.getByRole("status")).toContainText("Danh mục đã tạo thành công.");
   await expect(page.getByText("Kỷ niệm")).toBeVisible();
   await expect(page.getByText("DM000013")).toBeVisible();
 
   await page.getByRole("button", { name: "Sửa" }).last().click();
   await page.getByLabel("Tên danh mục").fill("Ngày cưới");
   await page.getByRole("button", { name: "Lưu danh mục" }).click();
+  await expect(page.getByRole("status")).toContainText("Danh mục đã cập nhật thành công.");
   await expect(page.getByText("Ngày cưới")).toBeVisible();
 
   await page.getByRole("button", { name: "Ẩn" }).last().click();
   await expect(page.getByRole("dialog")).toContainText("Trạng thái hiển thị riêng của từng mẫu được giữ nguyên");
   await page.getByRole("button", { name: "Ẩn danh mục" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã ẩn danh mục thành công.");
   await expect(page.getByText("Đang ẩn")).toBeVisible();
   await page.getByRole("button", { name: "Hiện" }).last().click();
   await page.getByRole("button", { name: "Hiện danh mục" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã hiện danh mục thành công.");
   await expect(page.getByText("Đang hiển thị").last()).toBeVisible();
 });

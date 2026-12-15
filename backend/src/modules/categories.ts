@@ -1,4 +1,4 @@
-import express from "express";
+import express, { type Response } from "express";
 import { z } from "zod";
 import type { PrismaClient } from "@prisma/client";
 import { requireAdmin } from "./auth/admin-middleware.js";
@@ -38,6 +38,10 @@ function errorResponse(description: string, code: string, message: string) {
   return { description, content: { "application/json": { schema: z.toJSONSchema(apiError), example: { success: false, error: { code, message } } } } };
 }
 
+function databaseUnavailable(res: Response, message: string) {
+  return res.status(503).json({ success: false, error: { code: "DATABASE_UNAVAILABLE", message } });
+}
+
 export function createCategoryRouter(db: PrismaClient) {
   const router = express.Router();
   router.get("/categories", async (_req, res) => {
@@ -46,7 +50,7 @@ export function createCategoryRouter(db: PrismaClient) {
       const categories = await db.category.findMany({ where: { isVisible: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
       res.json(publicListEnvelope.parse({ success: true, data: categories.map(toCategory) }));
     } catch {
-      res.status(503).json({ success: false, error: { code: "DATABASE_UNAVAILABLE", message: "Không thể tải danh mục lúc này." } });
+      databaseUnavailable(res, "Không thể tải danh mục lúc này.");
     }
   });
 
@@ -60,23 +64,21 @@ export function createCategoryRouter(db: PrismaClient) {
       return;
     }
     const { q, visible, page } = parsed.data;
-    const codeDigits = q?.replace(/^DM/i, "") ?? "";
-    const codeId = /^\d+$/.test(codeDigits) && Number.isSafeInteger(Number(codeDigits)) ? Number(codeDigits) : -1;
-    const where = {
-      ...(visible !== undefined ? { isVisible: visible === "true" } : {}),
-      ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { id: codeId }] } : {}),
-    };
+    const where = visible !== undefined ? { isVisible: visible === "true" } : {};
     try {
-      const [items, total] = await Promise.all([
-        db.category.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * 10, take: 10 }),
-        db.category.count({ where }),
-      ]);
+      const all = await db.category.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+      const normalizedQuery = q?.toLocaleLowerCase();
+      const matches = normalizedQuery
+        ? all.filter((item) => item.name.toLocaleLowerCase().includes(normalizedQuery) || toCategory(item).code.toLocaleLowerCase().includes(normalizedQuery))
+        : all;
+      const total = matches.length;
+      const items = matches.slice((page - 1) * 10, page * 10);
       res.json(categoryListEnvelope.parse({
         success: true, data: items.map(toCategory),
         meta: { page, pageSize: 10, total, totalPages: Math.ceil(total / 10) },
       }));
     } catch {
-      res.status(503).json({ success: false, error: { code: "DATABASE_UNAVAILABLE", message: "Không thể tải danh mục lúc này." } });
+      databaseUnavailable(res, "Không thể tải danh mục lúc này.");
     }
   });
 
@@ -92,7 +94,7 @@ export function createCategoryRouter(db: PrismaClient) {
       const item = await db.category.create({ data: { name: parsed.data.name, isVisible: parsed.data.isVisible ?? true } });
       res.status(201).json(categoryEnvelope.parse({ success: true, data: toCategory(item) }));
     } catch {
-      res.status(503).json({ success: false, error: { code: "DATABASE_UNAVAILABLE", message: "Không thể tạo danh mục lúc này." } });
+      databaseUnavailable(res, "Không thể tạo danh mục lúc này.");
     }
   });
 
@@ -117,7 +119,7 @@ export function createCategoryRouter(db: PrismaClient) {
       const updated = await db.category.update({ where: { id: id.data }, data: parsed.data });
       res.json(categoryEnvelope.parse({ success: true, data: toCategory(updated) }));
     } catch {
-      res.status(503).json({ success: false, error: { code: "DATABASE_UNAVAILABLE", message: "Không thể lưu danh mục lúc này." } });
+      databaseUnavailable(res, "Không thể lưu danh mục lúc này.");
     }
   });
   router.use("/admin/categories", admin);
