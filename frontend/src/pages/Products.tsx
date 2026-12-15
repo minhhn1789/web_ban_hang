@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getPublicCategories, getStoreProducts, RequestError, type PublicCategory, type StoreProduct } from "../services/api";
+import { StoreHeader } from "../layouts/StoreHeader";
 
 const initial = new URLSearchParams(window.location.search);
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
@@ -59,7 +60,7 @@ export function Products() {
   }
 
   return <main className="min-h-svh bg-[#f8f5ef] text-[#253d31]">
-    <header className="border-b border-[#253d31]/10 bg-[#f8f5ef]"><nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5" aria-label="Điều hướng chính"><a href="/" className="font-serif text-2xl">Nhà Hoa</a><div className="flex gap-5 text-sm"><a className="underline underline-offset-4" href="/products">Mẫu hoa</a><a href="/login">Tài khoản</a></div></nav></header>
+    <StoreHeader />
     <section className="mx-auto max-w-7xl px-5 pb-8 pt-12" aria-labelledby="products-title"><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Bộ sưu tập Nhà Hoa</p><h1 id="products-title" className="my-3 text-4xl md:text-6xl">Chọn hoa gửi lời thương</h1><p className="max-w-xl text-sm leading-6 text-[#55665d]">Mỗi mẫu được chuẩn bị theo đúng thiết kế trong ảnh. Chọn bó hoa phù hợp với dịp bạn muốn gửi gắm.</p></section>
     <section className="mx-auto max-w-7xl px-5 pb-16" aria-label="Danh sách mẫu hoa">
       <form className="mb-8 grid gap-3 rounded-2xl border border-[#253d31]/10 bg-white p-4 md:grid-cols-2 xl:grid-cols-5" onSubmit={(event) => { event.preventDefault(); update({ q: query }); }}>

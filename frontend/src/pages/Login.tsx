@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { getAuthState, loginCustomer, RequestError, safeInternalDestination, type AuthState } from "../services/api";
 import { logoutAndClearAuth } from "../services/logout";
+import { mergeGuestCartIntoUser } from "../services/cart";
 
 export function Login() {
   const destination = safeInternalDestination(new URLSearchParams(window.location.search).get("next"));
@@ -35,7 +36,9 @@ export function Login() {
     }
     setSubmitting(true);
     try {
-      await loginCustomer(values, auth.csrfToken);
+      const signedIn = await loginCustomer(values, auth.csrfToken);
+      if (signedIn.user?.role === "CUSTOMER") mergeGuestCartIntoUser(signedIn.user.id);
+      window.dispatchEvent(new CustomEvent("nha-hoa:auth-change", { detail: signedIn }));
       window.location.assign(destination);
     } catch (cause) {
       setError(cause instanceof RequestError ? cause.message : "Không thể đăng nhập. Vui lòng thử lại.");
@@ -49,7 +52,10 @@ export function Login() {
     setError("");
     setSubmitting(true);
     try {
-      await logoutAndClearAuth(auth, setAuth, setError, "Không thể đăng xuất. Vui lòng thử lại.");
+      await logoutAndClearAuth(auth, (value) => {
+        setAuth(value);
+        window.dispatchEvent(new CustomEvent("nha-hoa:auth-change", { detail: value }));
+      }, setError, "Không thể đăng xuất. Vui lòng thử lại.");
     } finally {
       setSubmitting(false);
     }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { getAuthState, getPublicCategories, getStoreProducts, RequestError, type AuthState, type PublicCategory, type StoreProduct } from "../services/api";
-import { logoutAndClearAuth } from "../services/logout";
+import { getPublicCategories, getStoreProducts, RequestError, type PublicCategory, type StoreProduct } from "../services/api";
+import { StoreHeader } from "../layouts/StoreHeader";
 import flowersImage from "../flowers.png";
 
 type CatalogState = "loading" | "ready" | "error";
@@ -26,8 +26,6 @@ export function Home() {
   const [newest, setNewest] = useState<StoreProduct[]>([]);
   const [catalogState, setCatalogState] = useState<CatalogState>("loading");
   const [catalogError, setCatalogError] = useState("");
-  const [auth, setAuth] = useState<AuthState | null>(null);
-  const [accountError, setAccountError] = useState("");
 
   const loadCatalog = useCallback(async (signal?: AbortSignal) => {
     setCatalogState("loading");
@@ -56,28 +54,8 @@ export function Home() {
     return () => controller.abort();
   }, [loadCatalog]);
 
-  useEffect(() => {
-    let active = true;
-    void getAuthState().then((current) => { if (active) setAuth(current); }).catch(() => undefined);
-    return () => { active = false; };
-  }, []);
-
-  async function logout() {
-    setAccountError("");
-    await logoutAndClearAuth(auth, setAuth, setAccountError, "Không thể đăng xuất. Vui lòng thử lại.");
-  }
-
   return <main className="min-h-svh bg-[#f8f5ef] text-[#253d31]">
-    <header className="border-b border-[#253d31]/10 bg-[#f8f5ef]">
-      <nav className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5" aria-label="Điều hướng chính">
-        <a href="/" className="font-serif text-2xl" aria-label="Nhà Hoa, trang chủ">Nhà Hoa</a>
-        <div className="flex items-center gap-4 text-sm sm:gap-6">
-          <a className="underline underline-offset-4" href="/products" aria-label="Tìm và lọc mẫu hoa">Tìm hoa</a>
-          {auth?.user ? <><a href="/account">Tài khoản</a><button type="button" onClick={() => void logout()} className="underline">Đăng xuất</button></> : <a href="/login">Đăng nhập</a>}
-        </div>
-      </nav>
-      {accountError && <p role="alert" className="mx-auto max-w-7xl px-5 pb-3 text-sm text-[#a25360]">{accountError}</p>}
-    </header>
+    <StoreHeader />
 
     <section className="relative isolate overflow-hidden bg-[#e8e0d3]">
       <div className="bouquet absolute inset-0 -z-10 opacity-25" aria-hidden="true" />
