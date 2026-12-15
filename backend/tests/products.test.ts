@@ -90,6 +90,20 @@ describeWithDatabase("mẫu hoa NH-09 qua API", () => {
     expect(result.body.data[0]).not.toHaveProperty("stock");
     expect(result.body.meta).toMatchObject({ page: 1, pageSize: 12, total: 1, totalPages: 1 });
   });
+  test("phân trang 12 mẫu giá trùng ổn định và không lặp sản phẩm", async () => {
+    const category = await categoryId(`${prefix}Trang hoa`);
+    const products = await Promise.all(Array.from({ length: 25 }, (_, index) => db!.product.create({ data: {
+      categoryId: category, name: `${prefix}Mẫu giá trùng ${index + 1}`, description: "Hoa tươi theo mẫu",
+      imageKey: `${randomUUID()}.webp`, price: 490000, stock: 1,
+    } })));
+
+    const pages = await Promise.all([1, 2, 3].map((page) => request(app!).get(`/api/v1/products?categoryId=${category}&sort=priceAsc&page=${page}`).expect(200)));
+    expect(pages.map((page) => page.body.data.length)).toEqual([12, 12, 1]);
+    for (const page of pages) expect(page.body.meta).toMatchObject({ pageSize: 12, total: 25, totalPages: 3 });
+    const ids = pages.flatMap((page) => page.body.data.map((item: { id: number }) => item.id));
+    expect(ids).toEqual(products.map(({ id }) => id).sort((a, b) => a - b));
+    expect(new Set(ids).size).toBe(25);
+  });
   test("tạo mẫu, lưu mã SP, lưu ảnh WebP đúng kích thước và hiển thị trong danh sách quản trị", async () => {
     const { client, csrfToken } = await adminClient();
     const category = await categoryId();

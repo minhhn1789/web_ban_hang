@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getStoreProducts, RequestError, type StoreProduct } from "../services/api";
+import { getPublicCategories, getStoreProducts, RequestError, type PublicCategory, type StoreProduct } from "../services/api";
 
 const initial = new URLSearchParams(window.location.search);
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
@@ -25,7 +25,8 @@ export function Products() {
   const [sort, setSort] = useState(initial.get("sort") ?? "newest");
   const [page, setPage] = useState(Math.max(1, Number(initial.get("page")) || 1));
   const [meta, setMeta] = useState({ total: 0, totalPages: 0 });
-  const [categories, setCategories] = useState<{ id: number; name: string }[]>([]);
+  const [categories, setCategories] = useState<PublicCategory[]>([]);
+  const [categoriesError, setCategoriesError] = useState("");
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [message, setMessage] = useState("");
 
@@ -38,9 +39,13 @@ export function Products() {
     return () => controller.abort();
   }, [search, categoryId, minPrice, maxPrice, sort, page]);
 
-  useEffect(() => {
-    fetch("/api/v1/categories", { cache: "no-store" }).then((response) => response.json()).then((body: { data?: { id: number; name: string }[] }) => setCategories(body.data ?? [])).catch(() => setCategories([]));
-  }, []);
+  async function loadCategories() {
+    setCategoriesError("");
+    try { setCategories(await getPublicCategories()); }
+    catch { setCategoriesError("Không thể tải danh mục. Vui lòng thử lại."); }
+  }
+
+  useEffect(() => { void loadCategories(); }, []);
 
   function update(next: Partial<{ q: string; categoryId: string; minPrice: string; maxPrice: string; sort: string }>) {
     const values = { q: search, categoryId, minPrice, maxPrice, sort, ...next };
@@ -49,7 +54,7 @@ export function Products() {
   }
 
   return <main className="min-h-svh bg-[#f8f5ef] text-[#253d31]">
-    <header className="border-b border-[#253d31]/10 bg-[#f8f5ef]"><nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5" aria-label="Điều hướng chính"><a href="/" className="font-serif text-2xl">Nhà Hoa</a><div className="flex gap-5 text-sm"><a className="underline underline-offset-4" href="/products">Mẫu hoa</a><a href="/login">Tài khoản</a><a href="/cart">Giỏ hàng</a></div></nav></header>
+    <header className="border-b border-[#253d31]/10 bg-[#f8f5ef]"><nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5" aria-label="Điều hướng chính"><a href="/" className="font-serif text-2xl">Nhà Hoa</a><div className="flex gap-5 text-sm"><a className="underline underline-offset-4" href="/products">Mẫu hoa</a><a href="/login">Tài khoản</a></div></nav></header>
     <section className="mx-auto max-w-7xl px-5 pb-8 pt-12" aria-labelledby="products-title"><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Bộ sưu tập Nhà Hoa</p><h1 id="products-title" className="my-3 text-4xl md:text-6xl">Chọn hoa gửi lời thương</h1><p className="max-w-xl text-sm leading-6 text-[#55665d]">Mỗi mẫu được chuẩn bị theo đúng thiết kế trong ảnh. Chọn bó hoa phù hợp với dịp bạn muốn gửi gắm.</p></section>
     <section className="mx-auto max-w-7xl px-5 pb-16" aria-label="Danh sách mẫu hoa">
       <form className="mb-8 grid gap-3 rounded-2xl border border-[#253d31]/10 bg-white p-4 md:grid-cols-2 xl:grid-cols-5" onSubmit={(event) => { event.preventDefault(); update({ q: query }); }}>
@@ -60,6 +65,7 @@ export function Products() {
         <label className="text-sm">Sắp xếp<select value={sort} onChange={(event) => update({ sort: event.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-[#d8ddd8] bg-white px-3"><option value="newest">Mới nhất</option><option value="priceAsc">Giá thấp đến cao</option><option value="priceDesc">Giá cao đến thấp</option></select></label>
         <button className="min-h-11 rounded-xl bg-[#253d31] px-5 text-sm font-medium text-white md:col-span-2 xl:col-span-5">Tìm mẫu hoa</button>
       </form>
+      {categoriesError && <p role="alert" className="mb-4 text-sm text-[#a25360]">{categoriesError}<button type="button" className="ml-2 underline" onClick={() => void loadCategories()}>Thử tải lại danh mục</button></p>}
       <p className="mb-4 text-sm text-[#55665d]">{meta.total} mẫu hoa</p>
       {state === "loading" && <p role="status" className="py-12 text-center">Đang tải mẫu hoa…</p>}
       {state === "error" && <div role="alert" className="rounded-2xl bg-white p-8 text-center"><p>{message}</p><button className="mt-3 underline" onClick={() => window.location.reload()}>Thử tải lại</button></div>}
