@@ -101,12 +101,11 @@ describeWithDatabase("mẫu hoa NH-09 qua API", () => {
     const soldOut = await uploadProduct(client, csrfToken, category, image, {
       name: `${prefix}Mẫu tìm theo mã hết hàng`, stock: "0",
     }).expect(201);
-    await uploadProduct(client, csrfToken, category, image, {
-      name: `${prefix}Mẫu tìm theo mã còn hàng`, stock: "4",
-    }).expect(201);
-    await uploadProduct(client, csrfToken, category, image, {
-      name: `${prefix}Mẫu khác hết hàng`, stock: "0",
-    }).expect(201);
+    for (let index = 0; index < 11; index += 1) {
+      await uploadProduct(client, csrfToken, category, image, {
+        name: `${prefix}Mẫu không khớp ${index}`, stock: index % 2 === 0 ? "0" : "4",
+      }).expect(201);
+    }
 
     const result = await client.get(`/api/v1/admin/products?q=${soldOut.body.data.code}&outOfStock=true&page=1`).expect(200);
     expect(result.body.data).toHaveLength(1);
