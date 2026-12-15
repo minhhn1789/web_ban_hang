@@ -72,7 +72,7 @@ export function Home() {
       <nav className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5" aria-label="Điều hướng chính">
         <a href="/" className="font-serif text-2xl" aria-label="Nhà Hoa, trang chủ">Nhà Hoa</a>
         <div className="flex items-center gap-4 text-sm sm:gap-6">
-          <a className="underline underline-offset-4" href="/products">Mẫu hoa</a>
+          <a className="underline underline-offset-4" href="/products" aria-label="Tìm và lọc mẫu hoa">Tìm hoa</a>
           {auth?.user ? <><a href="/account">Tài khoản</a><button type="button" onClick={() => void logout()} className="underline">Đăng xuất</button></> : <a href="/login">Đăng nhập</a>}
         </div>
       </nav>
