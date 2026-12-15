@@ -23,6 +23,19 @@ const productFields = z.strictObject({
   isVisible: z.enum(["true", "false"]).transform((value) => value === "true"),
   isFeatured: z.enum(["true", "false"]).transform((value) => value === "true"),
 });
+const patchValueFields = z.strictObject({
+  name: z.string().trim().min(2, "Tên mẫu phải có ít nhất 2 ký tự.").max(150, "Tên mẫu không được quá 150 ký tự.").optional(),
+  categoryId: z.coerce.number().int().positive("Vui lòng chọn danh mục.").optional(),
+  description: z.string().trim().min(1, "Vui lòng nhập mô tả mẫu hoa.").max(5000, "Mô tả không được quá 5.000 ký tự.").optional(),
+  price: z.coerce.number().int().positive("Giá phải là số nguyên dương.").max(2147483647, "Giá vượt quá giới hạn lưu trữ.").optional(),
+  stock: z.coerce.number().int().nonnegative("Tồn kho phải là số nguyên không âm.").max(2147483647, "Tồn kho vượt quá giới hạn lưu trữ.").optional(),
+  isVisible: z.preprocess((value) => value === true ? "true" : value === false ? "false" : value, z.enum(["true", "false"]).transform((value) => value === "true")).optional(),
+  isFeatured: z.preprocess((value) => value === true ? "true" : value === false ? "false" : value, z.enum(["true", "false"]).transform((value) => value === "true")).optional(),
+});
+const productPatch = z.strictObject({
+  version: z.coerce.number().int().positive("Phiên bản mẫu không hợp lệ."),
+  ...patchValueFields.shape,
+}).refine((value) => Object.keys(value).some((key) => key !== "version"), "Vui lòng thay đổi ít nhất một thông tin hoặc chọn ảnh mới.");
 const productResponse = z.strictObject({
   id: z.number().int().positive(), code: z.string(), categoryId: z.number().int().positive(), categoryName: z.string(),
   name: z.string(), description: z.string(), imageKey: z.string(), imageUrl: z.string(), price: z.number().int().positive(),
@@ -97,6 +110,16 @@ export function createProductRouter(db: PrismaClient) {
       res.json(productListEnvelope.parse({ success: true, data: items.map(formatProduct), meta: { page, pageSize: 10, total: matches.length, totalPages: Math.ceil(matches.length / 10) } }));
     } catch { sendUnavailable(res); }
   });
+  admin.get("/:id", async (req, res) => {
+    res.set("Cache-Control", cacheControl);
+    const id = z.coerce.number().int().positive().safeParse(req.params.id);
+    if (!id.success) { res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Không tìm thấy mẫu hoa." } }); return; }
+    try {
+      const product = await db.product.findUnique({ where: { id: id.data }, include: { category: { select: { name: true } } } });
+      if (!product) { res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Không tìm thấy mẫu hoa." } }); return; }
+      res.json(productEnvelope.parse({ success: true, data: formatProduct(product) }));
+    } catch { sendUnavailable(res); }
+  });
   admin.post("/", (req, res, next) => {
     res.set("Cache-Control", cacheControl);
     if (!validateCsrf(req, res, true)) return;
@@ -151,6 +174,94 @@ export function createProductRouter(db: PrismaClient) {
       sendUnavailable(res);
     }
   });
+  admin.patch("/:id", (req, res, next) => {
+    res.set("Cache-Control", cacheControl);
+    if (!validateCsrf(req, res, true)) return;
+    if (!req.is("multipart/form-data")) { next(); return; }
+    upload.single("image")(req, res, (error: unknown) => {
+      if (error) {
+        const code = (error as { code?: string }).code;
+        const tooLarge = code === "LIMIT_FILE_SIZE";
+        res.status(tooLarge ? 413 : 422).json({ success: false, error: {
+          code: tooLarge ? "IMAGE_TOO_LARGE" : "INVALID_IMAGE_UPLOAD",
+          message: tooLarge ? "Ảnh không được vượt quá 5 MB." : code === "LIMIT_UNEXPECTED_FILE" ? "Chỉ được tải lên một ảnh." : "Không thể nhận ảnh. Vui lòng chọn một ảnh hợp lệ.",
+        } });
+        return;
+      }
+      next();
+    });
+  }, async (req, res) => {
+    const id = z.coerce.number().int().positive().safeParse(req.params.id);
+    if (!id.success) { res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Không tìm thấy mẫu hoa." } }); return; }
+    const parsed = productPatch.safeParse(req.body);
+    if (!parsed.success) { res.status(422).json(validationError(validationFields(parsed.error, req.body))); return; }
+    if (!req.file && !Object.keys(req.body).some((key) => key !== "version")) {
+      res.status(422).json(validationError({ image: "Vui lòng thay đổi ít nhất một thông tin hoặc chọn ảnh mới." })); return;
+    }
+    const { version, ...fields } = parsed.data;
+    let oldImageKey: string;
+    try {
+      const current = await db.product.findUnique({ where: { id: id.data }, select: { imageKey: true } });
+      if (!current) { res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Không tìm thấy mẫu hoa." } }); return; }
+      oldImageKey = current.imageKey;
+    } catch { sendUnavailable(res); return; }
+    let categoryId: number | undefined;
+    if (fields.categoryId !== undefined) {
+      categoryId = fields.categoryId;
+      try {
+        const category = await db.category.findUnique({ where: { id: categoryId }, select: { id: true } });
+        if (!category) { res.status(422).json(validationError({ categoryId: "Danh mục không tồn tại." })); return; }
+      } catch { sendUnavailable(res); return; }
+    }
+    let imageOutput: Buffer | undefined;
+    if (req.file) {
+      try {
+        const metadata = await sharp(req.file.buffer, { failOn: "error", limitInputPixels: 40_000_000 }).metadata();
+        if (!metadata.width || !metadata.height || !["jpeg", "png", "webp"].includes(metadata.format || "")) {
+          res.status(415).json({ success: false, error: { code: "UNSUPPORTED_MEDIA_TYPE", message: "Ảnh phải là tệp JPG, PNG hoặc WebP hợp lệ." } }); return;
+        }
+        imageOutput = await sharp(req.file.buffer, { failOn: "error", limitInputPixels: 40_000_000 })
+          .rotate().resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true }).webp().toBuffer();
+      } catch {
+        res.status(415).json({ success: false, error: { code: "UNSUPPORTED_MEDIA_TYPE", message: "Ảnh phải là tệp JPG, PNG hoặc WebP hợp lệ và đọc được." } }); return;
+      }
+    }
+    const newImageKey = imageOutput ? `${randomUUID()}.webp` : undefined;
+    const newFilePath = newImageKey ? join(imageDirectory(), newImageKey) : undefined;
+    if (newFilePath && imageOutput) {
+      try {
+        await mkdir(imageDirectory(), { recursive: true });
+        await writeFile(newFilePath, imageOutput, { flag: "wx" });
+      } catch { await unlink(newFilePath).catch(() => undefined); sendUnavailable(res); return; }
+    }
+    let updateCount: number;
+    try {
+      const result = await db.product.updateMany({
+        where: { id: id.data, version },
+        data: { ...fields, ...(categoryId !== undefined ? { categoryId } : {}), ...(newImageKey ? { imageKey: newImageKey } : {}), version: { increment: 1 } },
+      });
+      updateCount = result.count;
+    } catch {
+      if (newFilePath) await unlink(newFilePath).catch(() => undefined);
+      sendUnavailable(res); return;
+    }
+    if (updateCount === 0) {
+      if (newFilePath) await unlink(newFilePath).catch(() => undefined);
+      try {
+        const exists = await db.product.findUnique({ where: { id: id.data }, select: { id: true } });
+        if (!exists) { res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Không tìm thấy mẫu hoa." } }); return; }
+      } catch { sendUnavailable(res); return; }
+      res.status(409).json({ success: false, error: { code: "STALE_PRODUCT", message: "Mẫu hoa đã được thay đổi. Vui lòng tải lại biểu mẫu trước khi lưu." } }); return;
+    }
+    try {
+      const product = await db.product.findUniqueOrThrow({ where: { id: id.data }, include: { category: { select: { name: true } } } });
+      if (newImageKey) {
+        const otherReferences = await db.product.count({ where: { imageKey: oldImageKey } });
+        if (otherReferences === 0) await unlink(join(imageDirectory(), oldImageKey)).catch(() => undefined);
+      }
+      res.json(productEnvelope.parse({ success: true, data: formatProduct(product) }));
+    } catch { sendUnavailable(res); }
+  });
   router.use("/api/v1/admin/products", admin);
   return router;
 }
@@ -168,6 +279,17 @@ export function productOpenApiPaths() {
     { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } },
     { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } },
   ];
+  const productIdParameter = { in: "path", name: "id", required: true, schema: { type: "integer", minimum: 1 } };
+  const patchProperties = {
+    version: { type: "integer", minimum: 1 }, name: { type: "string", minLength: 2, maxLength: 150 }, categoryId: { type: "integer", minimum: 1 },
+    description: { type: "string", minLength: 1, maxLength: 5000 }, price: { type: "integer", minimum: 1, maximum: 2147483647 },
+    stock: { type: "integer", minimum: 0, maximum: 2147483647 }, isVisible: { type: "boolean" }, isFeatured: { type: "boolean" },
+  };
+  const multipartPatchProperties = {
+    version: { type: "string", pattern: "^[1-9]\\d*$" }, name: patchProperties.name, categoryId: { type: "string" },
+    description: patchProperties.description, price: { type: "string" }, stock: { type: "string" }, image: { type: "string", format: "binary" },
+    isVisible: { type: "string", enum: ["true", "false"] }, isFeatured: { type: "string", enum: ["true", "false"] },
+  };
   return {
     "/api/v1/admin/products": {
       get: { summary: "Tìm và lọc mẫu hoa quản trị", parameters: [
@@ -209,6 +331,31 @@ export function productOpenApiPaths() {
           422: errorPayload("Dữ liệu hoặc ảnh không hợp lệ", "VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin."),
           503: errorPayload("Không lưu được mẫu", "DATABASE_UNAVAILABLE", "Không thể tải hoặc lưu mẫu hoa lúc này."),
         } },
+    },
+    "/api/v1/admin/products/{id}": {
+      get: { summary: "Đọc mẫu hoa để sửa", parameters: [productIdParameter], responses: {
+        200: { description: "Dữ liệu đầy đủ cho biểu mẫu quản trị", content: { "application/json": { schema: z.toJSONSchema(productEnvelope), example } } },
+        401: errorPayload("Cần đăng nhập quản trị", "UNAUTHENTICATED", "Vui lòng đăng nhập quản trị để tiếp tục."),
+        403: errorPayload("Không đủ quyền", "FORBIDDEN", "Bạn không có quyền truy cập khu vực quản trị."),
+        404: errorPayload("Không tìm thấy mẫu", "NOT_FOUND", "Không tìm thấy mẫu hoa."),
+        503: errorPayload("Không đọc được mẫu", "DATABASE_UNAVAILABLE", "Không thể tải mẫu hoa lúc này."),
+      } },
+      patch: { summary: "Sửa thông tin mẫu hoa với kiểm soát phiên bản", parameters: [productIdParameter, ...csrfParameters], requestBody: {
+        required: true, content: {
+          "application/json": { schema: { type: "object", required: ["version"], properties: patchProperties, additionalProperties: false } },
+          "multipart/form-data": { schema: { type: "object", required: ["version"], properties: { ...multipartPatchProperties }, additionalProperties: false }, encoding: { image: { contentType: "image/jpeg, image/png, image/webp" } } },
+        },
+      }, responses: {
+        200: { description: "Mẫu hoa đã cập nhật và tăng version", content: { "application/json": { schema: z.toJSONSchema(productEnvelope), example } } },
+        401: errorPayload("Cần đăng nhập quản trị", "UNAUTHENTICATED", "Vui lòng đăng nhập quản trị để tiếp tục."),
+        403: errorPayload("Không đủ quyền hoặc CSRF sai", "CSRF_INVALID", "Yêu cầu không hợp lệ."),
+        404: errorPayload("Không tìm thấy mẫu", "NOT_FOUND", "Không tìm thấy mẫu hoa."),
+        409: errorPayload("Mẫu đã được cập nhật nơi khác", "STALE_PRODUCT", "Mẫu hoa đã được thay đổi. Vui lòng tải lại biểu mẫu trước khi lưu."),
+        413: errorPayload("Ảnh quá lớn", "IMAGE_TOO_LARGE", "Ảnh không được vượt quá 5 MB."),
+        415: errorPayload("Định dạng ảnh không được hỗ trợ", "UNSUPPORTED_MEDIA_TYPE", "Ảnh phải là tệp JPG, PNG hoặc WebP hợp lệ."),
+        422: errorPayload("Dữ liệu hoặc ảnh không hợp lệ", "VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin."),
+        503: errorPayload("Không lưu được mẫu", "DATABASE_UNAVAILABLE", "Không thể tải hoặc lưu mẫu hoa lúc này."),
+      } },
     },
     "/images/{key}": {
       get: {
