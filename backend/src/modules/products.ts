@@ -62,6 +62,26 @@ const listQuery = z.strictObject({
   outOfStock: z.enum(["true", "false"]).optional(),
   page: z.coerce.number().int().positive().default(1),
 });
+const publicListQuery = z.strictObject({
+  q: z.string().trim().max(100, "Từ khóa không được quá 100 ký tự.").optional(),
+  categoryId: z.coerce.number().int().positive().optional(),
+  minPrice: z.coerce.number().int().nonnegative().optional(),
+  maxPrice: z.coerce.number().int().nonnegative().optional(),
+  sort: z.enum(["newest", "priceAsc", "priceDesc"]).default("newest"),
+  featured: z.enum(["true", "false"]).optional(),
+  page: z.coerce.number().int().positive().default(1),
+}).refine((value) => value.minPrice === undefined || value.maxPrice === undefined || value.minPrice <= value.maxPrice, {
+  message: "Giá từ không được lớn hơn giá đến.", path: ["minPrice"],
+});
+const publicProduct = z.strictObject({
+  id: z.number().int().positive(), code: z.string(), name: z.string(), price: z.number().int().positive(),
+  imageUrl: z.string(), category: z.strictObject({ id: z.number().int().positive(), name: z.string() }),
+  inStock: z.boolean(), isFeatured: z.boolean(),
+});
+const publicProductPage = z.strictObject({
+  success: z.literal(true), data: z.array(publicProduct),
+  meta: z.strictObject({ page: z.number().int(), pageSize: z.literal(12), total: z.number().int(), totalPages: z.number().int() }),
+});
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: maxFileSize, files: 1, fields: 10 } });
 
 function validationError(fields: Record<string, string>) {
@@ -95,6 +115,32 @@ const adminForbiddenOrCsrf = {
 
 export function createProductRouter(db: PrismaClient) {
   const router = express.Router();
+  router.get("/api/v1/products", async (req, res) => {
+    res.set("Cache-Control", cacheControl);
+    const parsed = publicListQuery.safeParse(req.query);
+    if (!parsed.success) { res.status(422).json(validationError(validationFields(parsed.error, req.query))); return; }
+    const { q, categoryId, minPrice, maxPrice, sort, featured, page } = parsed.data;
+    try {
+      const products = await db.product.findMany({
+        where: { isVisible: true, category: { isVisible: true }, ...(categoryId ? { categoryId } : {}),
+          ...(minPrice !== undefined || maxPrice !== undefined ? { price: { ...(minPrice !== undefined ? { gte: minPrice } : {}), ...(maxPrice !== undefined ? { lte: maxPrice } : {}) } } : {}),
+          ...(featured !== undefined ? { isFeatured: featured === "true" } : {}) },
+        include: { category: { select: { id: true, name: true } } },
+      });
+      const normalize = (value: string) => value.toLocaleLowerCase("vi").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+      const term = q ? normalize(q) : "";
+      const filtered = products.filter((item) => !term || normalize(item.name).includes(term) || normalize(productCode(item.id)).includes(term));
+      const order = sort === "priceAsc" ? (a: typeof filtered[number], b: typeof filtered[number]) => a.price - b.price || a.id - b.id
+        : sort === "priceDesc" ? (a: typeof filtered[number], b: typeof filtered[number]) => b.price - a.price || a.id - b.id
+          : (a: typeof filtered[number], b: typeof filtered[number]) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id;
+      filtered.sort(order);
+      const items = filtered.slice((page - 1) * 12, page * 12).map((item) => ({
+        id: item.id, code: productCode(item.id), name: item.name, price: item.price, imageUrl: `/images/${item.imageKey}`,
+        category: item.category, inStock: item.stock > 0, isFeatured: item.isFeatured,
+      }));
+      res.json(publicProductPage.parse({ success: true, data: items, meta: { page, pageSize: 12, total: filtered.length, totalPages: Math.ceil(filtered.length / 12) } }));
+    } catch { sendUnavailable(res); }
+  });
   router.get("/images/:key", async (req, res) => {
     res.set("Cache-Control", "public, max-age=31536000, immutable");
     if (!/^[0-9a-f-]{36}\.webp$/.test(req.params.key)) {
@@ -285,6 +331,7 @@ export function createProductRouter(db: PrismaClient) {
 }
 
 export function productOpenApiPaths() {
+  const publicExample = { success: true, data: [{ id: 1, code: "SP000001", name: "Bó hồng đỏ", price: 490000, imageUrl: "/images/123e4567-e89b-12d3-a456-426614174000.webp", category: { id: 1, name: "Sinh nhật" }, inStock: true, isFeatured: false }], meta: { page: 1, pageSize: 12, total: 1, totalPages: 1 } };
   const example = { success: true as const, data: {
     id: 1, code: "SP000001", categoryId: 1, categoryName: "Sinh nhật", name: "Bó hồng đỏ", description: "Hoa tươi giao trong ngày.",
     imageKey: "123e4567-e89b-12d3-a456-426614174000.webp", imageUrl: "/images/123e4567-e89b-12d3-a456-426614174000.webp",
@@ -309,6 +356,19 @@ export function productOpenApiPaths() {
     isVisible: { type: "string", enum: ["true", "false"] }, isFeatured: { type: "string", enum: ["true", "false"] },
   };
   return {
+    "/api/v1/products": { get: { summary: "Tìm và lọc mẫu hoa công khai", parameters: [
+      { in: "query", name: "q", schema: { type: "string", maxLength: 100 } },
+      { in: "query", name: "categoryId", schema: { type: "integer", minimum: 1 } },
+      { in: "query", name: "minPrice", schema: { type: "integer", minimum: 0 } },
+      { in: "query", name: "maxPrice", schema: { type: "integer", minimum: 0 } },
+      { in: "query", name: "sort", schema: { type: "string", enum: ["newest", "priceAsc", "priceDesc"], default: "newest" } },
+      { in: "query", name: "featured", schema: { type: "string", enum: ["true", "false"] } },
+      { in: "query", name: "page", schema: { type: "integer", minimum: 1, default: 1 } },
+    ], responses: {
+      200: { description: "Danh sách 12 mẫu đang hiển thị, không có số tồn", content: { "application/json": { schema: z.toJSONSchema(publicProductPage), example: publicExample } } },
+      422: errorPayload("Tham số không hợp lệ", "VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin."),
+      503: errorPayload("Không tải được mẫu", "DATABASE_UNAVAILABLE", "Không thể tải mẫu hoa lúc này."),
+    } } },
     "/api/v1/admin/products": {
       get: { summary: "Tìm và lọc mẫu hoa quản trị", parameters: [
         { in: "query", name: "q", schema: { type: "string", maxLength: 100 } },
