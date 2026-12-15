@@ -90,6 +90,26 @@ describeWithDatabase("mẫu hoa NH-09 qua API", () => {
     expect(result.body.data[0]).not.toHaveProperty("stock");
     expect(result.body.meta).toMatchObject({ page: 1, pageSize: 12, total: 1, totalPages: 1 });
   });
+  test("tìm kiếm chuẩn hóa đ/d hai chiều và lọc cả hai biên giá trước khi phân trang", async () => {
+    const category = await categoryId(`${prefix}Tìm kiếm`);
+    const create = (name: string, price: number, createdAt: Date) => db!.product.create({ data: {
+      categoryId: category, name, description: "Hoa tươi theo mẫu", imageKey: `${randomUUID()}.webp`, price, stock: 2, createdAt,
+    } });
+    const target = await create(`${prefix}Hoa Đỏ`, 490000, new Date("2026-01-01T00:00:00.000Z"));
+    for (let index = 0; index < 13; index += 1) {
+      await create(`${prefix}Mẫu khác ${index}`, 490000, new Date(`2026-01-02T00:00:${String(index).padStart(2, "0")}.000Z`));
+    }
+    const reverse = await create(`${prefix}Da Lat`, 510000, new Date("2026-01-03T00:00:00.000Z"));
+    await create(`${prefix}Hoa Đỏ rẻ`, 489999, new Date("2026-01-04T00:00:00.000Z"));
+    await create(`${prefix}Hoa Đỏ đắt`, 490001, new Date("2026-01-05T00:00:00.000Z"));
+
+    const doQuery = await request(app!).get(`/api/v1/products?q=${encodeURIComponent("hoa do")}&categoryId=${category}&minPrice=490000&maxPrice=490000&page=1`).expect(200);
+    expect(doQuery.body.data.map((item: { id: number }) => item.id)).toEqual([target.id]);
+    expect(doQuery.body.meta).toMatchObject({ total: 1, totalPages: 1, pageSize: 12 });
+
+    const đQuery = await request(app!).get(`/api/v1/products?q=${encodeURIComponent("đà lạt")}&categoryId=${category}&minPrice=510000&maxPrice=510000&page=1`).expect(200);
+    expect(đQuery.body.data.map((item: { id: number }) => item.id)).toContain(reverse.id);
+  });
   test("phân trang 12 mẫu giá trùng ổn định và không lặp sản phẩm", async () => {
     const category = await categoryId(`${prefix}Trang hoa`);
     const products = await Promise.all(Array.from({ length: 25 }, (_, index) => db!.product.create({ data: {
