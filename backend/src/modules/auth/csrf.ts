@@ -37,8 +37,8 @@ function cookieValue(request: Request) {
   return pair?.slice(prefix.length);
 }
 
-export function setCsrfCookie(response: Response, token: string) {
-  const secure = process.env.APP_ORIGIN?.startsWith("https://") ? "; Secure" : "";
+export function setCsrfCookie(request: Request, response: Response, token: string) {
+  const secure = request.secure || process.env.APP_ORIGIN?.startsWith("https://") ? "; Secure" : "";
   response.append("Set-Cookie", `${cookieName}=${token}; Path=/api/v1/auth; Max-Age=${lifetimeSeconds}; HttpOnly; SameSite=Lax${secure}`);
 }
 

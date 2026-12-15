@@ -5,6 +5,9 @@ export type RegistrationInput = {
   confirmPassword: string;
 };
 
+export type AuthUser = { id: number; fullName: string; email: string; role: "CUSTOMER" | "ADMIN" };
+export type AuthState = { user: AuthUser | null; csrfToken: string };
+
 export type ApiError = {
   code: string;
   message: string;
@@ -38,4 +41,42 @@ export async function registerCustomer(input: RegistrationInput) {
     body: JSON.stringify(input),
   });
   return readJson(response) as Promise<{ success: true; data: { id: number; fullName: string; email: string } }>;
+}
+
+export async function getAuthState(): Promise<AuthState> {
+  const response = await fetch("/api/v1/auth/me", { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: AuthState };
+  return body.data;
+}
+
+export async function loginCustomer(input: { email: string; password: string }, csrfToken: string): Promise<AuthState> {
+  const response = await fetch("/api/v1/auth/login", {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify(input),
+  });
+  const body = await readJson(response) as { data: AuthState };
+  return body.data;
+}
+
+export async function logoutCustomer(csrfToken: string) {
+  const response = await fetch("/api/v1/auth/logout", {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "X-CSRF-Token": csrfToken },
+  });
+  return readJson(response) as Promise<{ success: true; data: { loggedOut: true } }>;
+}
+
+export function safeInternalDestination(requested: string | null) {
+  if (!requested || !requested.startsWith("/") || requested.startsWith("//") || requested.includes("\\")) return "/";
+  try {
+    const destination = new URL(requested, window.location.origin);
+    return destination.origin === window.location.origin ? `${destination.pathname}${destination.search}${destination.hash}` : "/";
+  } catch {
+    return "/";
+  }
 }

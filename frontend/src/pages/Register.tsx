@@ -36,8 +36,9 @@ export function Register() {
     setSubmitting(true);
     try {
       await registerCustomer(values);
-      sessionStorage.setItem("nh-registration-success", "1");
-      window.location.assign(loginDestination());
+      const destination = new URL(loginDestination(), window.location.origin);
+      destination.searchParams.set("registered", "1");
+      window.location.assign(`${destination.pathname}${destination.search}${destination.hash}`);
     } catch (error) {
       if (error instanceof RequestError && error.apiError.fields) {
         const fieldErrors = error.apiError.fields as Partial<Record<Fields, string>>;

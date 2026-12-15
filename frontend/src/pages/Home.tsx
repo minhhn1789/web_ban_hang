@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getStatus } from "../services/health";
 import { getShippingZones, type ShippingZone } from "../services/shipping-zones";
+import { getAuthState, type AuthState } from "../services/api";
+import { logoutAndClearAuth } from "../services/logout";
 
 const messages = {
   loading: "Đang kiểm tra kết nối…",
@@ -13,6 +15,8 @@ export function Home() {
   const [status, setStatus] = useState<keyof typeof messages>("loading");
   const [zones, setZones] = useState<ShippingZone[]>([]);
   const [zonesState, setZonesState] = useState<"loading" | "ready" | "error">("loading");
+  const [auth, setAuth] = useState<AuthState | null>(null);
+  const [accountError, setAccountError] = useState("");
   const zonesRequest = useRef<AbortController | null>(null);
 
   const loadZones = useCallback(async () => {
@@ -53,6 +57,19 @@ export function Home() {
     return () => zonesRequest.current?.abort();
   }, [loadZones]);
 
+  useEffect(() => {
+    let active = true;
+    void getAuthState().then((current) => {
+      if (active) setAuth(current);
+    });
+    return () => { active = false; };
+  }, []);
+
+  async function logout() {
+    setAccountError("");
+    await logoutAndClearAuth(auth, setAuth, setAccountError, "Không thể đăng xuất. Vui lòng thử lại.");
+  }
+
   const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
 
   return (
@@ -65,7 +82,20 @@ export function Home() {
           {messages[status]}
         </p>
         <p className="mt-3 text-sm text-[#55665d]">Tự động kiểm tra lại sau mỗi 5 giây.</p>
-        <a className="mt-8 w-fit rounded-xl bg-[#253d31] px-5 py-3 text-sm font-medium text-white" href="/register">Tạo tài khoản khách hàng</a>
+        <div className="mt-8 flex flex-wrap items-center gap-4">
+          {auth?.user ? (
+            <>
+              <p>Xin chào, {auth.user.fullName}</p>
+              <button type="button" onClick={() => void logout()} className="text-sm underline">Đăng xuất</button>
+            </>
+          ) : (
+            <>
+              <a className="rounded-xl bg-[#253d31] px-5 py-3 text-sm font-medium text-white" href="/register">Tạo tài khoản khách hàng</a>
+              <a className="text-sm font-medium underline" href="/login">Đăng nhập</a>
+            </>
+          )}
+        </div>
+        {accountError && <p role="alert" className="mt-3 text-sm text-[#a25360]">{accountError}</p>}
         <section aria-labelledby="shipping-heading" aria-busy={zonesState === "loading"} className="mt-10">
           <h2 id="shipping-heading" className="text-xl">Phí giao theo vùng</h2>
           {zonesState === "loading" && <p role="status" className="mt-3 text-sm">Đang tải phí giao…</p>}
