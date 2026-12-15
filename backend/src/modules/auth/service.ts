@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import argon2 from "argon2";
+import { hashPassword } from "./password-hash.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
 
@@ -9,9 +10,7 @@ const sessionCookieName = "NH_SESSION";
 const failedAttemptLimit = 5;
 const rateWindowMilliseconds = 15 * 60 * 1000;
 const failedAttempts = new Map<string, { count: number; reserved: number; resetAt: number }>();
-const dummyPasswordHash = await argon2.hash("not-a-real-account-password", {
-  type: argon2.argon2id, memoryCost: 65_536, timeCost: 3, parallelism: 1,
-});
+const dummyPasswordHash = await hashPassword("not-a-real-account-password");
 
 export class EmailAlreadyExists extends Error {}
 export class InvalidCredentials extends Error {}
@@ -27,12 +26,7 @@ export async function registerCustomer(
       data: {
         fullName: input.fullName,
         email: input.email.trim().toLowerCase(),
-        passwordHash: await argon2.hash(input.password, {
-          type: argon2.argon2id,
-          memoryCost: 65_536,
-          timeCost: 3,
-          parallelism: 1,
-        }),
+        passwordHash: await hashPassword(input.password),
         role: "CUSTOMER",
       },
       select: { id: true, fullName: true, email: true },
@@ -181,7 +175,7 @@ export function loginAdmin(db: PrismaClient, input: { email: string; password: s
 }
 
 export async function changeCustomerPassword(db: PrismaClient, userId: number, currentPassword: string, newPassword: string) {
-  const newHash = await argon2.hash(newPassword, { type: argon2.argon2id, memoryCost: 65_536, timeCost: 3, parallelism: 1 });
+  const newHash = await hashPassword(newPassword);
   return db.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
     if (!user || !await argon2.verify(user.passwordHash, currentPassword).catch(() => false)) throw new CurrentPasswordInvalid();

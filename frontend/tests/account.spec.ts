@@ -59,8 +59,9 @@ test("NH-07: form đổi mật khẩu hiển thị lỗi xác nhận và thông 
   } } }));
   await page.route("**/api/v1/auth/change-password", async route => {
     const body = route.request().postDataJSON();
-    expect(body.currentPassword).toBe("hoa-tuoi-cu");
-    if (body.confirmPassword !== body.newPassword) {
+    if (body.currentPassword === "sai-mat-khau") {
+      await route.fulfill({ status: 401, json: { success: false, error: { code: "CURRENT_PASSWORD_INVALID", message: "Mật khẩu hiện tại không đúng." } } });
+    } else if (body.confirmPassword !== body.newPassword) {
       await route.fulfill({ status: 422, json: { success: false, error: { code: "VALIDATION_ERROR", message: "Vui lòng kiểm tra lại thông tin.", fields: { confirmPassword: "Mật khẩu xác nhận không khớp." } } } });
     } else {
       changed = true;
@@ -68,6 +69,13 @@ test("NH-07: form đổi mật khẩu hiển thị lỗi xác nhận và thông 
     }
   });
   await page.goto("/account");
+  await page.getByLabel("Mật khẩu hiện tại").fill("sai-mat-khau");
+  await page.getByLabel("Mật khẩu mới").fill("mat-khau-moi-2026");
+  await page.getByLabel("Xác nhận mật khẩu mới").fill("mat-khau-moi-2026");
+  await page.getByRole("button", { name: "Đổi mật khẩu" }).click();
+  const currentPasswordError = page.getByRole("alert");
+  await expect(currentPasswordError).toHaveText("Mật khẩu hiện tại không đúng.");
+  await expect(currentPasswordError).toHaveClass(/text-\[#a25360\]/);
   await page.getByLabel("Mật khẩu hiện tại").fill("hoa-tuoi-cu");
   await page.getByLabel("Mật khẩu mới").fill("mat-khau-moi-2026");
   await page.getByLabel("Xác nhận mật khẩu mới").fill("khong-khop");

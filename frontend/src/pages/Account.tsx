@@ -24,6 +24,7 @@ export function Account() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [passwordValues, setPasswordValues] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [passwordMessage, setPasswordMessage] = useState("");
+  const [passwordMessageIsError, setPasswordMessageIsError] = useState(false);
   const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
 
   async function load() {
@@ -96,6 +97,7 @@ export function Account() {
     if (!auth) return;
     setSubmitting(true);
     setPasswordMessage("");
+    setPasswordMessageIsError(false);
     setPasswordErrors({});
     try {
       await changeCustomerPassword(passwordValues, auth.csrfToken);
@@ -104,6 +106,7 @@ export function Account() {
       setAuth({ ...auth, user: null });
       setProfile(null);
     } catch (cause) {
+      setPasswordMessageIsError(true);
       if (cause instanceof RequestError) {
         setPasswordMessage(cause.message);
         setPasswordErrors(cause.apiError.fields ?? {});
@@ -202,7 +205,7 @@ export function Account() {
                 {passwordErrors[name] && <p id={`${name}-error`} className="mt-2 text-sm text-[#a25360]">{passwordErrors[name]}</p>}
               </div>
             ))}
-            {passwordMessage && <p role={Object.keys(passwordErrors).length ? "alert" : "status"} className={`text-sm ${Object.keys(passwordErrors).length ? "text-[#a25360]" : "text-[#31764e]"}`}>{passwordMessage}</p>}
+            {passwordMessage && <p role={passwordMessageIsError ? "alert" : "status"} className={`text-sm ${passwordMessageIsError ? "text-[#a25360]" : "text-[#31764e]"}`}>{passwordMessage}</p>}
             <button type="submit" disabled={submitting} className="rounded-xl bg-[#253d31] px-5 py-3 font-medium text-white disabled:opacity-60">{submitting ? "Đang đổi…" : "Đổi mật khẩu"}</button>
           </form>
         )}
