@@ -16,6 +16,7 @@ const dummyPasswordHash = await argon2.hash("not-a-real-account-password", {
 export class EmailAlreadyExists extends Error {}
 export class InvalidCredentials extends Error {}
 export class LoginRateLimited extends Error {}
+export class CurrentPasswordInvalid extends Error {}
 
 export async function registerCustomer(
   db: PrismaClient,
@@ -177,6 +178,16 @@ export function loginCustomer(db: PrismaClient, input: { email: string; password
 
 export function loginAdmin(db: PrismaClient, input: { email: string; password: string }, ip: string) {
   return loginUser(db, input, ip, "ADMIN");
+}
+
+export async function changeCustomerPassword(db: PrismaClient, userId: number, currentPassword: string, newPassword: string) {
+  const newHash = await argon2.hash(newPassword, { type: argon2.argon2id, memoryCost: 65_536, timeCost: 3, parallelism: 1 });
+  return db.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+    if (!user || !await argon2.verify(user.passwordHash, currentPassword).catch(() => false)) throw new CurrentPasswordInvalid();
+    await tx.user.update({ where: { id: userId }, data: { passwordHash: newHash } });
+    await tx.session.deleteMany({ where: { userId } });
+  });
 }
 
 export async function revokeCustomerSession(db: PrismaClient, request: Request) {

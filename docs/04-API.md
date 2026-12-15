@@ -24,6 +24,7 @@ meta dùng cho danh sách phân trang. page bắt đầu 1. Thứ tự mặc đ�
 | POST /admin/auth/logout | ADMIN, CSRF riêng và Origin cùng nguồn | Thu hồi phiên quản trị và xóa cookie phiên. |
 | GET /auth/me | Công khai | Đọc phiên và cấp token CSRF mới → user gồm id,fullName,email,role hoặc null, csrfToken |
 | POST /auth/logout | Khách đăng nhập, CSRF và Origin cùng nguồn | Hủy phiên hiện tại, xóa cookie và xoay token CSRF → loggedOut |
+| POST /auth/change-password | Khách đăng nhập, CSRF và Origin cùng nguồn | currentPassword,newPassword,confirmPassword → loggedOut. Mật khẩu mới tối thiểu 10 ký tự, không trim; mật khẩu hiện tại sai trả 401 và giữ phiên. Thành công cập nhật hash và thu hồi mọi phiên trong cùng giao dịch, gồm phiên hiện tại. |
 | POST /auth/change-password | Đã đăng nhập | currentPassword,newPassword,confirmPassword → loggedOut |
 | GET /profile | Khách đăng nhập | → id,fullName,email,phone,defaultAddress,defaultZoneId |
 | PATCH /profile | Khách đăng nhập | fullName,phone,defaultAddress,defaultZoneId từng phần → hồ sơ đã lưu |

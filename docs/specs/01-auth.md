@@ -20,7 +20,7 @@ Dùng hai cửa đăng nhập và một hồ sơ cho mỗi tài khoản. Kiểm 
 
 1. Đăng ký chỉ tạo CUSTOMER. Chuẩn hóa email trước khi kiểm tra duy nhất, kể cả hai yêu cầu đồng thời. Đăng nhập đúng vai trò mới tạo phiên.
 2. Áp dụng thời hạn, CSRF, cookie và giới hạn đăng nhập theo kiến trúc. Phiên hết hạn khi đặt thì giữ ý định mua, yêu cầu đăng nhập lại và tính lại giá.
-3. Sửa hồ sơ theo danh sách trường cho phép. Điện thoại bắt buộc trước khi đặt. Địa chỉ mặc định đi kèm vùng. Đổi mật khẩu thu hồi cả phiên hiện tại.
+3. Sửa hồ sơ theo danh sách trường cho phép. Điện thoại bắt buộc trước khi đặt. Địa chỉ mặc định đi kèm vùng. Đổi mật khẩu kiểm tra mật khẩu hiện tại, giữ phiên khi sai; khi đúng cập nhật hash và thu hồi mọi phiên trong cùng giao dịch.
 4. Bootstrap admin dùng `ADMIN_EMAIL` và `ADMIN_PASSWORD`, chuẩn hóa email và chỉ tạo khi chưa có. Chạy lại không thay mật khẩu ADMIN hiện có; nếu email thuộc CUSTOMER, từ chối khởi động và giữ nguyên vai trò.
 5. `/admin/login` dùng cookie CSRF riêng Path `/api/v1/admin/auth`; phiên dùng cookie chung Path `/api/v1` và hết hạn tuyệt đối sau 8 giờ. API và trang quản trị xác minh role ADMIN.
 

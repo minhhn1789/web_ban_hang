@@ -2,8 +2,8 @@ import express from "express";
 import { z } from "zod";
 import type { PrismaClient } from "@prisma/client";
 import { makeCsrfToken, setCsrfCookie, validateCsrf } from "./csrf.js";
-import { apiError, loginBody, loginSuccess, logoutSuccess, meSuccess, publicUser, registerSuccess, registrationBody, validationFields } from "./schemas.js";
-import { clearSessionCookie, EmailAlreadyExists, findActiveSession, findCustomerSession, hasSessionCookie, InvalidCredentials, loginCustomer, LoginRateLimited, registerCustomer, revokeCustomerSession, setSessionCookie } from "./service.js";
+import { apiError, changePasswordBody, loginBody, loginSuccess, logoutSuccess, meSuccess, publicUser, registerSuccess, registrationBody, validationFields } from "./schemas.js";
+import { changeCustomerPassword, clearSessionCookie, CurrentPasswordInvalid, EmailAlreadyExists, findActiveSession, findCustomerSession, hasSessionCookie, InvalidCredentials, loginCustomer, LoginRateLimited, registerCustomer, revokeCustomerSession, setSessionCookie } from "./service.js";
 
 const cacheControl = "no-store";
 
@@ -108,6 +108,39 @@ export function createAuthRouter(db: PrismaClient) {
     }
   });
 
+  router.post("/change-password", async (req, res) => {
+    res.set("Cache-Control", cacheControl);
+    if (!validateCsrf(req, res)) return;
+    const parsed = changePasswordBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(422).json(validationError(validationFields(parsed.error, req.body)));
+      return;
+    }
+    if (parsed.data.newPassword !== parsed.data.confirmPassword) {
+      res.status(422).json(validationError({ confirmPassword: "Mật khẩu xác nhận không khớp." }));
+      return;
+    }
+    try {
+      const session = await findCustomerSession(db, req);
+      if (!session) {
+        if (hasSessionCookie(req)) clearSessionCookie(req, res);
+        res.status(401).json({ success: false, error: { code: "UNAUTHENTICATED", message: "Vui lòng đăng nhập để tiếp tục." } });
+        return;
+      }
+      await changeCustomerPassword(db, session.userId, parsed.data.currentPassword, parsed.data.newPassword);
+      clearSessionCookie(req, res);
+      const csrfToken = makeCsrfToken();
+      setCsrfCookie(req, res, csrfToken);
+      res.json(logoutSuccess.parse({ success: true, data: { loggedOut: true } }));
+    } catch (error) {
+      if (error instanceof CurrentPasswordInvalid) {
+        res.status(401).json({ success: false, error: { code: "CURRENT_PASSWORD_INVALID", message: "Mật khẩu hiện tại không đúng." } });
+        return;
+      }
+      res.status(500).json({ success: false, error: { code: "INTERNAL_ERROR", message: "Không thể đổi mật khẩu lúc này." } });
+    }
+  });
+
   router.post("/register", async (req, res) => {
     res.set("Cache-Control", cacheControl);
     if (!validateCsrf(req, res)) return;
@@ -208,6 +241,38 @@ export function authOpenApiPaths() {
             },
           },
           500: documentedError("Lỗi nội bộ", "INTERNAL_ERROR", "Không thể đăng nhập lúc này.", 500),
+        },
+      },
+    },
+    "/api/v1/auth/change-password": {
+      post: {
+        summary: "Đổi mật khẩu khách hàng và thu hồi mọi phiên",
+        description: "Khi thành công, cập nhật mật khẩu và thu hồi mọi phiên trong cùng giao dịch. Yêu cầu CSRF và Origin cùng nguồn.",
+        parameters: [
+          { in: "cookie", name: "NH_SESSION", required: true, schema: { type: "string" } },
+          { in: "cookie", name: "NH_CSRF", required: true, schema: { type: "string" } },
+          { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } },
+          { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } },
+        ],
+        requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(changePasswordBody), example: { currentPassword: "mat-khau-cu", newPassword: "hoa-tuoi-moi-2026", confirmPassword: "hoa-tuoi-moi-2026" } } } },
+        responses: {
+          200: {
+            ...response("Đổi mật khẩu thành công; mọi phiên đã bị thu hồi", logoutSuccess, { success: true, data: { loggedOut: true } }),
+            headers: {
+              "Cache-Control": { required: true, schema: { type: "string", const: cacheControl }, example: cacheControl },
+              "Set-Cookie": { description: "Xóa cookie NH_SESSION tại Path=/api/v1 (Max-Age=0); xoay cookie CSRF.", schema: { type: "string" } },
+            },
+          },
+          401: {
+            ...documentedError("Mật khẩu hiện tại sai hoặc phiên không hợp lệ", "CURRENT_PASSWORD_INVALID", "Mật khẩu hiện tại không đúng.", 401),
+            content: { "application/json": { schema: z.toJSONSchema(apiError), examples: {
+              currentPasswordInvalid: { value: { success: false, error: { code: "CURRENT_PASSWORD_INVALID", message: "Mật khẩu hiện tại không đúng." } } },
+              unauthenticated: { value: { success: false, error: { code: "UNAUTHENTICATED", message: "Vui lòng đăng nhập để tiếp tục." } } },
+            } } },
+          },
+          403: documentedError("CSRF không hợp lệ", "CSRF_INVALID", "Yêu cầu không hợp lệ.", 403),
+          422: documentedError("Dữ liệu không hợp lệ", "VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin.", 422),
+          500: documentedError("Lỗi nội bộ", "INTERNAL_ERROR", "Không thể đổi mật khẩu lúc này.", 500),
         },
       },
     },

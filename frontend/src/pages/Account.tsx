@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { getAuthState, getCustomerProfile, logoutCustomer, RequestError, updateCustomerProfile, type AuthState, type CustomerProfile } from "../services/api";
+import { changeCustomerPassword, getAuthState, getCustomerProfile, logoutCustomer, RequestError, updateCustomerProfile, type AuthState, type CustomerProfile } from "../services/api";
 import { getShippingZones, type ShippingZone } from "../services/shipping-zones";
 
 type Values = { fullName: string; phone: string; defaultAddress: string; defaultZoneId: string };
@@ -22,6 +22,9 @@ export function Account() {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [passwordValues, setPasswordValues] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [passwordMessage, setPasswordMessage] = useState("");
+  const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
 
   async function load() {
     setLoading(true);
@@ -88,6 +91,28 @@ export function Account() {
     }
   }
 
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!auth) return;
+    setSubmitting(true);
+    setPasswordMessage("");
+    setPasswordErrors({});
+    try {
+      await changeCustomerPassword(passwordValues, auth.csrfToken);
+      setPasswordValues({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      setPasswordMessage("Đổi mật khẩu thành công. Vui lòng đăng nhập lại.");
+      setAuth({ ...auth, user: null });
+      setProfile(null);
+    } catch (cause) {
+      if (cause instanceof RequestError) {
+        setPasswordMessage(cause.message);
+        setPasswordErrors(cause.apiError.fields ?? {});
+      } else setPasswordMessage("Không thể đổi mật khẩu. Vui lòng thử lại.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function fieldError(field: string) {
     return errors[field] ? <p id={`${field}-error`} className="mt-2 text-sm text-[#a25360]">{errors[field]}</p> : null;
   }
@@ -109,7 +134,7 @@ export function Account() {
         )}
         {!loading && !auth?.user && (
           <div>
-            <p className="mb-5 text-sm">Vui lòng đăng nhập để xem và cập nhật hồ sơ.</p>
+            {passwordMessage ? <p role="status" className="mb-5 text-sm text-[#31764e]">{passwordMessage}</p> : <p className="mb-5 text-sm">Vui lòng đăng nhập để xem và cập nhật hồ sơ.</p>}
             <a className="rounded-xl bg-[#253d31] px-5 py-3 text-sm font-medium text-white" href={`/login?next=${encodeURIComponent("/account")}`}>Đăng nhập</a>
           </div>
         )}
@@ -164,6 +189,21 @@ export function Account() {
               </button>
               <button type="button" disabled={submitting} onClick={() => void logout()} className="rounded-xl border border-[#d8ddd8] px-5 py-3 text-sm font-medium disabled:opacity-60">Đăng xuất</button>
             </div>
+          </form>
+          <form onSubmit={changePassword} noValidate className="mt-10 space-y-5 border-t border-[#e5e5df] pt-8">
+            <h2 className="text-2xl">Đổi mật khẩu</h2>
+            {([ ["currentPassword", "Mật khẩu hiện tại"], ["newPassword", "Mật khẩu mới"], ["confirmPassword", "Xác nhận mật khẩu mới"] ] as const).map(([name, label]) => (
+              <div key={name}>
+                <label className="mb-2 block text-sm font-medium" htmlFor={name}>{label}</label>
+                <input id={name} name={name} type="password" autoComplete={name === "currentPassword" ? "current-password" : "new-password"}
+                  required minLength={name === "currentPassword" ? 1 : 10} value={passwordValues[name]}
+                  aria-invalid={Boolean(passwordErrors[name])} aria-describedby={passwordErrors[name] ? `${name}-error` : undefined}
+                  onChange={event => setPasswordValues(current => ({ ...current, [name]: event.target.value }))} className={inputClass} />
+                {passwordErrors[name] && <p id={`${name}-error`} className="mt-2 text-sm text-[#a25360]">{passwordErrors[name]}</p>}
+              </div>
+            ))}
+            {passwordMessage && <p role={Object.keys(passwordErrors).length ? "alert" : "status"} className={`text-sm ${Object.keys(passwordErrors).length ? "text-[#a25360]" : "text-[#31764e]"}`}>{passwordMessage}</p>}
+            <button type="submit" disabled={submitting} className="rounded-xl bg-[#253d31] px-5 py-3 font-medium text-white disabled:opacity-60">{submitting ? "Đang đổi…" : "Đổi mật khẩu"}</button>
           </form>
         )}
         {message && !profile && auth?.user && errors.request && <p role="alert" className="mt-4 text-sm text-[#a25360]">{errors.request}</p>}

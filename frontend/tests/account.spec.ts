@@ -47,3 +47,33 @@ test("T09: khách chưa đăng nhập phải đăng nhập để xem hồ sơ", 
   await expect(page.getByText("Vui lòng đăng nhập để xem và cập nhật hồ sơ.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Đăng nhập" })).toHaveAttribute("href", "/login?next=%2Faccount");
 });
+
+test("NH-07: form đổi mật khẩu hiển thị lỗi xác nhận và thông báo thành công", async ({ page }) => {
+  let changed = false;
+  await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { success: true, data: {
+    user: changed ? null : { id: 5, fullName: "Nguyễn An", email: "an@example.com", role: "CUSTOMER" }, csrfToken: "csrf-test",
+  } } }));
+  await page.route("**/api/v1/shipping-zones", route => route.fulfill({ json: { success: true, data: [] } }));
+  await page.route("**/api/v1/profile", route => route.fulfill({ json: { success: true, data: {
+    id: 5, fullName: "Nguyễn An", email: "an@example.com", phone: "0901234567", defaultAddress: null, defaultZoneId: null,
+  } } }));
+  await page.route("**/api/v1/auth/change-password", async route => {
+    const body = route.request().postDataJSON();
+    expect(body.currentPassword).toBe("hoa-tuoi-cu");
+    if (body.confirmPassword !== body.newPassword) {
+      await route.fulfill({ status: 422, json: { success: false, error: { code: "VALIDATION_ERROR", message: "Vui lòng kiểm tra lại thông tin.", fields: { confirmPassword: "Mật khẩu xác nhận không khớp." } } } });
+    } else {
+      changed = true;
+      await route.fulfill({ json: { success: true, data: { loggedOut: true } } });
+    }
+  });
+  await page.goto("/account");
+  await page.getByLabel("Mật khẩu hiện tại").fill("hoa-tuoi-cu");
+  await page.getByLabel("Mật khẩu mới").fill("mat-khau-moi-2026");
+  await page.getByLabel("Xác nhận mật khẩu mới").fill("khong-khop");
+  await page.getByRole("button", { name: "Đổi mật khẩu" }).click();
+  await expect(page.getByText("Mật khẩu xác nhận không khớp.")).toBeVisible();
+  await page.getByLabel("Xác nhận mật khẩu mới").fill("mat-khau-moi-2026");
+  await page.getByRole("button", { name: "Đổi mật khẩu" }).click();
+  await expect(page.getByRole("status")).toHaveText("Đổi mật khẩu thành công. Vui lòng đăng nhập lại.");
+});
