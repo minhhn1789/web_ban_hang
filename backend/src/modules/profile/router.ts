@@ -6,6 +6,7 @@ import { apiError, profilePatchBody, profileSuccess, validationFields } from "..
 import { findActiveSession } from "../auth/service.js";
 
 const cacheControl = "no-store";
+const profileSelect = { id: true, fullName: true, email: true, phone: true, defaultAddress: true, defaultZoneId: true } as const;
 
 function response<T extends z.ZodType>(description: string, schema: T, example: z.output<T>) {
   return {
@@ -40,7 +41,7 @@ export function createProfileRouter(db: PrismaClient) {
       }
       const user = await db.user.findUniqueOrThrow({
         where: { id: session.user.id },
-        select: { id: true, fullName: true, email: true, phone: true, defaultAddress: true, defaultZoneId: true },
+        select: profileSelect,
       });
       res.json(profileSuccess.parse({ success: true, data: user }));
     } catch {
@@ -80,7 +81,7 @@ export function createProfileRouter(db: PrismaClient) {
     try {
       const current = await db.user.findUniqueOrThrow({
         where: { id: session.user.id },
-        select: { id: true, fullName: true, email: true, phone: true, defaultAddress: true, defaultZoneId: true },
+        select: profileSelect,
       });
       const defaultAddress = parsed.data.defaultAddress === undefined ? current.defaultAddress : parsed.data.defaultAddress;
       const defaultZoneId = parsed.data.defaultZoneId === undefined ? current.defaultZoneId : parsed.data.defaultZoneId;
@@ -106,7 +107,7 @@ export function createProfileRouter(db: PrismaClient) {
           ...(parsed.data.defaultAddress !== undefined ? { defaultAddress: parsed.data.defaultAddress } : {}),
           ...(parsed.data.defaultZoneId !== undefined ? { defaultZoneId: parsed.data.defaultZoneId } : {}),
         },
-        select: { id: true, fullName: true, email: true, phone: true, defaultAddress: true, defaultZoneId: true },
+        select: profileSelect,
       });
       res.json(profileSuccess.parse({ success: true, data: updated }));
     } catch {
@@ -150,7 +151,17 @@ export function profileOpenApiPaths() {
         responses: {
           200: response("Hồ sơ đã cập nhật", profileSuccess, example),
           401: errorResponse("Chưa đăng nhập", "UNAUTHENTICATED", "Vui lòng đăng nhập để tiếp tục.", 401),
-          403: errorResponse("CSRF sai hoặc không phải tài khoản khách hàng", "CSRF_INVALID", "Yêu cầu không hợp lệ.", 403),
+          403: {
+            description: "CSRF thiếu hoặc sai, hoặc tài khoản không phải khách hàng",
+            headers: { "Cache-Control": { required: true, schema: { type: "string", const: cacheControl }, example: cacheControl } },
+            content: { "application/json": {
+              schema: z.toJSONSchema(apiError),
+              examples: {
+                csrfInvalid: { summary: "CSRF thiếu hoặc sai", value: { success: false, error: { code: "CSRF_INVALID", message: "Yêu cầu không hợp lệ." } } },
+                forbidden: { summary: "Vai trò không được phép", value: { success: false, error: { code: "FORBIDDEN", message: "Chỉ khách hàng được sửa hồ sơ này." } } },
+              },
+            } },
+          },
           422: response("Dữ liệu hồ sơ không hợp lệ", apiError, { success: false, error: {
             code: "VALIDATION_ERROR", message: "Vui lòng kiểm tra lại thông tin.",
             fields: { phone: "Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0." },

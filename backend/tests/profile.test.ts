@@ -31,6 +31,9 @@ test("OpenAPI mô tả GET và PATCH hồ sơ với schema Zod", () => {
     .toMatchObject({ id: 1, fullName: "Nguyễn An", email: "an@example.com" });
   expect(path.patch.requestBody.required).toBe(true);
   expect(path.patch.responses[422]).toBeDefined();
+  const forbiddenExamples = path.patch.responses[403].content["application/json"].examples;
+  expect(forbiddenExamples.csrfInvalid.value.error.code).toBe("CSRF_INVALID");
+  expect(forbiddenExamples.forbidden.value.error.code).toBe("FORBIDDEN");
 });
 
 beforeAll(() => {
