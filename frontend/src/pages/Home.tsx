@@ -85,7 +85,7 @@ export function Home() {
         <div className="mt-8 flex flex-wrap items-center gap-4">
           {auth?.user ? (
             <>
-              <p>Xin chào, {auth.user.fullName}</p>
+              <a href="/account" className="underline">Xin chào, {auth.user.fullName}</a>
               <button type="button" onClick={() => void logout()} className="text-sm underline">Đăng xuất</button>
             </>
           ) : (

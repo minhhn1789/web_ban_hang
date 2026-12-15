@@ -7,6 +7,20 @@ export type RegistrationInput = {
 
 export type AuthUser = { id: number; fullName: string; email: string; role: "CUSTOMER" | "ADMIN" };
 export type AuthState = { user: AuthUser | null; csrfToken: string };
+export type CustomerProfile = {
+  id: number;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  defaultAddress: string | null;
+  defaultZoneId: number | null;
+};
+export type ProfileInput = {
+  fullName: string;
+  phone: string;
+  defaultAddress: string | null;
+  defaultZoneId: number | null;
+};
 
 export type ApiError = {
   code: string;
@@ -69,6 +83,24 @@ export async function logoutCustomer(csrfToken: string) {
     headers: { "X-CSRF-Token": csrfToken },
   });
   return readJson(response) as Promise<{ success: true; data: { loggedOut: true } }>;
+}
+
+export async function getCustomerProfile(): Promise<CustomerProfile> {
+  const response = await fetch("/api/v1/profile", { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: CustomerProfile };
+  return body.data;
+}
+
+export async function updateCustomerProfile(input: ProfileInput, csrfToken: string): Promise<CustomerProfile> {
+  const response = await fetch("/api/v1/profile", {
+    method: "PATCH",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify(input),
+  });
+  const body = await readJson(response) as { data: CustomerProfile };
+  return body.data;
 }
 
 export function safeInternalDestination(requested: string | null) {

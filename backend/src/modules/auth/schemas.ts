@@ -44,6 +44,27 @@ export const meSuccess = z.strictObject({
   data: z.strictObject({ user: publicUser.nullable(), csrfToken: z.string() }),
 });
 
+export const profileData = z.strictObject({
+  id: z.number().int().positive(),
+  fullName: z.string(),
+  email: z.email(),
+  phone: z.string().regex(/^0\d{9}$/).nullable(),
+  defaultAddress: z.string().nullable(),
+  defaultZoneId: z.number().int().positive().nullable(),
+});
+
+export const profileSuccess = z.strictObject({ success: z.literal(true), data: profileData });
+
+export const profilePatchBody = z.strictObject({
+  fullName: z.string({ error: "Vui lòng nhập họ và tên." }).trim()
+    .min(2, "Họ và tên phải có ít nhất 2 ký tự.").max(100, "Họ và tên không được quá 100 ký tự.").optional(),
+  phone: z.string({ error: "Vui lòng nhập số điện thoại." })
+    .regex(/^0\d{9}$/, "Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0.").optional(),
+  defaultAddress: z.string().trim().min(5, "Địa chỉ phải có ít nhất 5 ký tự.")
+    .max(255, "Địa chỉ không được quá 255 ký tự.").nullable().optional(),
+  defaultZoneId: z.number().int().positive("Vui lòng chọn vùng giao hợp lệ cho địa chỉ.").nullable().optional(),
+});
+
 export const apiError = z.strictObject({
   success: z.literal(false),
   error: z.strictObject({
