@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { getAdminAuthState, loginAdmin, RequestError, type AdminAuthState } from "../services/api";
 import { AdminShell } from "../layouts/AdminShell";
 import { AdminCategories } from "./AdminCategories";
+import { AdminProducts } from "./AdminProducts";
 
 function AdminLogin() {
   const [auth, setAuth] = useState<AdminAuthState | null>(null);
@@ -59,7 +60,7 @@ function AdminLogin() {
   </main>;
 }
 
-export function AdminPage({ loginPage, categoriesPage = false }: { loginPage: boolean; categoriesPage?: boolean }) {
+export function AdminPage({ loginPage, categoriesPage = false, productsPage = false, productCreatePage = false }: { loginPage: boolean; categoriesPage?: boolean; productsPage?: boolean; productCreatePage?: boolean }) {
   const [auth, setAuth] = useState<AdminAuthState | null>(null);
   const [loading, setLoading] = useState(!loginPage);
   useEffect(() => {
@@ -76,7 +77,7 @@ export function AdminPage({ loginPage, categoriesPage = false }: { loginPage: bo
   if (loginPage) return <AdminLogin />;
   if (loading || !auth?.user) return <main className="grid min-h-svh place-items-center bg-[#f8f5ef] text-sm text-[#55665d]">Đang xác minh quyền quản trị…</main>;
   return <AdminShell user={auth.user} csrfToken={auth.csrfToken}>
-    {categoriesPage ? <AdminCategories auth={auth} /> : <><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Khu vực quản trị</p>
+    {categoriesPage ? <AdminCategories auth={auth} /> : productsPage || productCreatePage ? <AdminProducts auth={auth} createPage={productCreatePage} /> : <><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Khu vực quản trị</p>
       <h1 className="my-4 text-4xl">Tổng quan</h1><p className="max-w-2xl text-sm leading-6 text-[#55665d]">Bảng điều khiển sẽ hiển thị số liệu và đơn hàng gần nhất.</p></>}
   </AdminShell>;
 }

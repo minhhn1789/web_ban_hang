@@ -1,0 +1,113 @@
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  createAdminProduct, getAdminCategories, getAdminProducts, RequestError,
+  type AdminAuthState, type Category, type Product,
+} from "../services/api";
+
+const money = new Intl.NumberFormat("vi-VN");
+
+export function AdminProducts({ auth, createPage = false }: { auth: AdminAuthState; createPage?: boolean }) {
+  const [items, setItems] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(() => new URLSearchParams(window.location.search).get("created") ?? "");
+  const [name, setName] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [description, setDescription] = useState("");
+  const [price, setPrice] = useState("");
+  const [stock, setStock] = useState("0");
+  const [image, setImage] = useState<File | null>(null);
+  const [preview, setPreview] = useState("");
+  const [isVisible, setVisible] = useState(true);
+  const [isFeatured, setFeatured] = useState(false);
+
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      const result = await getAdminProducts({ q: search, page });
+      setItems(result.items); setTotal(result.total); setTotalPages(result.totalPages);
+    } catch (cause) {
+      setError(cause instanceof RequestError ? cause.message : "Không thể tải mẫu hoa. Vui lòng thử lại.");
+    } finally { setLoading(false); }
+  }
+  useEffect(() => { if (!createPage) void load(); }, [search, page, createPage]);
+  useEffect(() => {
+    if (!createPage) return;
+    let active = true;
+    void (async () => {
+      try {
+        const first = await getAdminCategories({ page: 1 });
+        const all = [...first.items];
+        for (let current = 2; current <= first.totalPages; current += 1) all.push(...(await getAdminCategories({ page: current })).items);
+        if (active) { setCategories(all); if (all[0]) setCategoryId(String(all[0].id)); }
+      } catch (cause) { if (active) setError(cause instanceof RequestError ? cause.message : "Không thể tải danh mục."); }
+    })();
+    return () => { active = false; };
+  }, [createPage]);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  function chooseImage(file: File | null) {
+    if (preview) URL.revokeObjectURL(preview);
+    setImage(file);
+    setPreview(file ? URL.createObjectURL(file) : "");
+    setError("");
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError("");
+    if (!image) { setError("Vui lòng chọn một ảnh JPG, PNG hoặc WebP."); return; }
+    if (image.size > 5 * 1024 * 1024) { setError("Ảnh không được vượt quá 5 MB."); return; }
+    if (!categories.some((item) => item.id === Number(categoryId))) { setError("Vui lòng chọn một danh mục hợp lệ."); return; }
+    if (!Number.isSafeInteger(Number(price)) || Number(price) <= 0) { setError("Giá phải là số nguyên dương."); return; }
+    if (!Number.isSafeInteger(Number(stock)) || Number(stock) < 0) { setError("Tồn kho phải là số nguyên không âm."); return; }
+    setSaving(true);
+    try {
+      const product = await createAdminProduct({ name, categoryId: Number(categoryId), description, price: Number(price), stock: Number(stock), image, isVisible, isFeatured }, auth.csrfToken);
+      window.location.assign(`/admin/products?created=${encodeURIComponent(product.code)}`);
+    } catch (cause) {
+      if (cause instanceof RequestError) setError(cause.apiError.fields?.image ?? cause.apiError.fields?.name ?? cause.message);
+      else setError("Không thể tạo mẫu hoa. Vui lòng thử lại.");
+    } finally { setSaving(false); }
+  }
+
+  if (createPage) return <section className="mx-auto max-w-4xl">
+    <a href="/admin/products" className="text-sm underline">← Danh sách mẫu hoa</a>
+    <p className="mt-7 text-xs uppercase tracking-[.2em] text-[#a25360]">Quản lý cửa hàng</p>
+    <h1 className="my-3 text-4xl">Thêm mẫu hoa</h1>
+    <p className="mb-7 text-sm text-[#55665d]">Chọn một ảnh để xem trước. Ảnh sẽ được xử lý thành WebP khi lưu.</p>
+    <form onSubmit={submit} noValidate className="grid gap-7 rounded-3xl bg-white p-6 shadow-sm md:grid-cols-[1fr_280px] md:p-8">
+      <div className="space-y-5">
+        <div><label className="mb-2 block text-sm font-medium" htmlFor="product-name">Tên mẫu hoa</label><input id="product-name" required maxLength={150} value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3" /></div>
+        <div><label className="mb-2 block text-sm font-medium" htmlFor="product-category">Danh mục</label><select id="product-category" required value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="w-full rounded-xl border border-[#d8ddd8] bg-white px-4 py-3"><option value="">Chọn danh mục</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}{item.isVisible ? "" : " (đang ẩn)"}</option>)}</select>{categories.length === 0 && <p className="mt-2 text-xs text-[#a25360]">Hãy tạo danh mục trước khi thêm mẫu.</p>}</div>
+        <div><label className="mb-2 block text-sm font-medium" htmlFor="product-description">Mô tả</label><textarea id="product-description" required maxLength={5000} rows={5} value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3" /></div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div><label className="mb-2 block text-sm font-medium" htmlFor="product-price">Giá bán (₫)</label><input id="product-price" required min="1" step="1" type="number" value={price} onChange={(e) => setPrice(e.target.value)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3" /></div>
+          <div><label className="mb-2 block text-sm font-medium" htmlFor="product-stock">Tồn kho</label><input id="product-stock" required min="0" step="1" type="number" value={stock} onChange={(e) => setStock(e.target.value)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3" /></div>
+        </div>
+        <fieldset className="flex flex-wrap gap-x-6 gap-y-3 text-sm"><legend className="sr-only">Trạng thái mẫu</legend><label className="flex items-center gap-2"><input type="checkbox" checked={isVisible} onChange={(e) => setVisible(e.target.checked)} />Hiển thị mẫu</label><label className="flex items-center gap-2"><input type="checkbox" checked={isFeatured} onChange={(e) => setFeatured(e.target.checked)} />Nổi bật</label></fieldset>
+      </div>
+      <div><label className="mb-2 block text-sm font-medium" htmlFor="product-image">Ảnh mẫu hoa</label>
+        <div className="grid aspect-square place-items-center overflow-hidden rounded-2xl border border-dashed border-[#bfcac2] bg-[#f8f5ef]">{preview ? <img src={preview} alt="Xem trước ảnh mẫu hoa" className="h-full w-full object-contain" /> : <span className="px-6 text-center text-sm text-[#69786f]">Ảnh JPG, PNG hoặc WebP<br />Tối đa 5 MB</span>}</div>
+        <input id="product-image" type="file" accept="image/jpeg,image/png,image/webp" required onChange={(e) => chooseImage(e.currentTarget.files?.[0] ?? null)} className="mt-4 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#e9eee9] file:px-3 file:py-2" />
+        {image && <p className="mt-2 break-all text-xs text-[#69786f]">{image.name} · {(image.size / 1024 / 1024).toFixed(2)} MB</p>}
+      </div>
+      {error && <p role="alert" className="md:col-span-2 text-sm text-[#a25360]">{error}</p>}
+      <div className="flex flex-wrap justify-end gap-3 md:col-span-2"><a href="/admin/products" className="rounded-xl border border-[#d8ddd8] px-5 py-3 text-sm">Hủy</a><button disabled={saving || categories.length === 0} className="rounded-xl bg-[#253d31] px-5 py-3 text-sm font-medium text-white disabled:opacity-50">{saving ? "Đang lưu…" : "Lưu mẫu hoa"}</button></div>
+    </form>
+  </section>;
+
+  return <section>
+    <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Quản lý cửa hàng</p><h1 className="my-3 text-4xl">Mẫu hoa</h1><p className="text-sm text-[#55665d]">{total} mẫu trong cửa hàng</p></div><a href="/admin/products/create" className="rounded-xl bg-[#253d31] px-5 py-3 text-sm font-medium text-white">+ Thêm mẫu hoa</a></div>
+    {success && <p role="status" className="mt-5 rounded-xl bg-[#e9eee9] p-4 text-sm">Đã tạo mẫu hoa {success}.</p>}
+    <form onSubmit={(e) => { e.preventDefault(); setPage(1); setSearch(query.trim()); }} className="my-6 flex max-w-xl gap-3"><label className="sr-only" htmlFor="product-search">Tìm theo tên hoặc mã mẫu</label><input id="product-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm theo tên hoặc mã mẫu" className="min-w-0 flex-1 rounded-xl border border-[#d8ddd8] bg-white px-4 py-3 text-sm" /><button className="rounded-xl border border-[#d8ddd8] bg-white px-4 py-3 text-sm">Tìm</button></form>
+    {error && <div role="alert" className="rounded-xl bg-white p-5 text-sm text-[#a25360]">{error}<button className="ml-3 underline" onClick={() => void load()}>Thử lại</button></div>}
+    {loading ? <p role="status" className="py-10 text-sm">Đang tải mẫu hoa…</p> : !error && items.length === 0 ? <div className="rounded-2xl bg-white p-10 text-center text-sm text-[#55665d]">Chưa có mẫu hoa phù hợp.</div> : !error && <div className="overflow-x-auto rounded-2xl bg-white"><table className="w-full min-w-[680px] text-left text-sm"><thead className="border-b border-[#e7e8e2] text-xs uppercase tracking-wide text-[#69786f]"><tr><th className="p-4">Mẫu hoa</th><th className="p-4">Danh mục</th><th className="p-4">Giá</th><th className="p-4">Tồn</th><th className="p-4">Trạng thái</th></tr></thead><tbody>{items.map((item) => <tr key={item.id} className="border-b border-[#f0f0eb] last:border-0"><td className="p-4"><div className="flex items-center gap-3"><img src={item.imageUrl} alt="" className="h-14 w-14 rounded-lg object-cover" /><div><p className="font-medium">{item.name}</p><p className="mt-1 text-xs text-[#69786f]">{item.code}</p></div></div></td><td className="p-4">{item.categoryName}</td><td className="p-4">{money.format(item.price)} ₫</td><td className="p-4">{item.stock}</td><td className="p-4"><span>{item.isVisible ? "Đang hiển thị" : "Đang ẩn"}</span>{item.isFeatured && <span className="ml-2 rounded-full bg-[#f5e5e4] px-2 py-1 text-xs">Nổi bật</span>}</td></tr>)}</tbody></table></div>}
+    {!loading && totalPages > 1 && <nav aria-label="Phân trang mẫu hoa" className="mt-5 flex items-center justify-end gap-3 text-sm"><button disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Trước</button><span>Trang {page} / {totalPages}</span><button disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Sau</button></nav>}
+  </section>;
+}

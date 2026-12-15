@@ -1,6 +1,6 @@
 # PostgreSQL · Thiết kế logic
 
-Tám bảng nghiệp vụ. Mỗi bảng có id số tự tăng, created_at timestamptz. Thêm updated_at cho bản ghi có sửa. Dấu ? biểu thị cho phép null. Tiền dùng số nguyên VND, đề xuất bigint, kiểm tra giới hạn số nguyên an toàn khi truyền JSON. Ngày giao dùng DATE theo ngày cửa hàng. Lưu thời điểm theo UTC. Mã SP, DM, DH ghép ID đệm ít nhất 6 chữ số, không cắt ID dài.
+Chín bảng nghiệp vụ. Mỗi bảng có id số tự tăng, created_at timestamptz. Thêm updated_at cho bản ghi có sửa. Dấu ? biểu thị cho phép null. Tiền dùng số nguyên VND, đề xuất bigint, kiểm tra giới hạn số nguyên an toàn khi truyền JSON. Ngày giao dùng DATE theo ngày cửa hàng. Lưu thời điểm theo UTC. Mã SP, DM, DH ghép ID đệm ít nhất 6 chữ số, không cắt ID dài.
 
 ```mermaid
 erDiagram
@@ -21,7 +21,7 @@ erDiagram
 | users | full_name, email chuẩn hóa UNIQUE, password_hash, role CUSTOMER/ADMIN, phone?, default_address?, default_zone_id? FK shipping_zones. Địa chỉ và vùng mặc định đi cùng nhau. |
 | sessions | user_id FK users, token_hash UNIQUE, expires_at. Index user_id và expires_at. |
 | categories | name, is_visible boolean. Chỉ ẩn/hiện. |
-| products | category_id FK categories, name, description, image_key, price > 0, stock int ≥ 0, is_visible, is_featured, version int cho cập nhật tồn. Index category_id và created_at. |
+| products | category_id FK categories, name (2–150), description (bắt buộc, tối đa 5.000), image_key (khóa WebP do máy chủ sinh), price > 0, stock int ≥ 0, is_visible, is_featured, version int cho cập nhật tồn. Index category_id và created_at. |
 | shipping_zones | code UNIQUE thuộc FL, LC, TL, fee ≥ 0 mặc định 0, created_at, updated_at. Khóa sửa mã. |
 | orders | user_id FK users, zone_id FK shipping_zones, zone_code, buyer_name, buyer_phone, recipient_name, recipient_phone, address, delivery_date, card_message?, shop_note?, payment_method COD, subtotal, shipping_fee, total, status, paid_at?, idempotency_key, request_hash. UNIQUE(user_id,idempotency_key). Index (user_id,created_at), (status,delivery_date), created_at. |
 | order_items | order_id FK orders, product_id FK products, product_code, product_name, unit_price > 0, quantity int > 0, line_total = unit_price × quantity. UNIQUE(order_id,product_id). |
