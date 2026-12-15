@@ -122,7 +122,7 @@ npm test
 
 ### Kết quả NH-04
 
-Ngày 15-12-2026, dùng Node 24.24.0, PostgreSQL 17.7 trong cluster và DB mới `nh04_clean_test` ở cổng 54440, cùng Chromium 1200. Đã tạo client Prisma, áp dụng đủ bốn migration trên DB sạch, chạy seed vùng giao; backend đạt 21/21 Vitest/Supertest tests, gồm đăng nhập, role, CSRF và Origin, xoay token, cookie Secure, hết hạn, đăng xuất với cookie cũ, throttling theo IP/email và OpenAPI. Backend typecheck/build đạt. Frontend đạt 12/12 Playwright tests và typecheck/build, gồm form đăng nhập, thông báo lỗi, giữ phiên sau tải lại, đăng xuất và đích nội bộ. Do máy host không có lệnh `npm`, các lệnh chạy qua portable npm CLI `%TEMP%\nh-runtime-1215\package\bin\npm-cli.js`. Mọi ghi dữ liệu thử nghiệm chỉ tới DB `nh04_clean_test`; test tự dọn tài khoản có tiền tố `nh04-`.
+Ngày 15-12-2026, dùng Node 24.24.0, PostgreSQL 17.7 trong cluster tạm ở cổng 54441 và DB mới `nh04_reviewfix`, cùng Chromium 1200. Đã tạo client Prisma, áp dụng đủ bốn migration trên DB sạch, chạy seed vùng giao; backend đạt 25/25 Vitest/Supertest tests, gồm đăng nhập, role, CSRF và Origin, xoay token, cookie Secure, hết hạn, đăng xuất với cookie cũ, throttling theo IP/email và OpenAPI. Backend typecheck/build đạt. Toàn bộ frontend suite đạt 12/12 Playwright tests và typecheck/build, gồm form đăng nhập, thông báo lỗi, giữ phiên sau tải lại, đăng xuất và đích nội bộ. Do máy host không có lệnh `npm`, các lệnh chạy qua portable npm CLI `%TEMP%\nh-runtime-1215\package\bin\npm-cli.js`. Mọi ghi dữ liệu thử nghiệm chỉ tới DB `nh04_reviewfix`; test tự dọn tài khoản có tiền tố `nh04-`.
 
 Chưa chạy `docker compose up --build` vì môi trường không có Docker Engine. Thử Secure cookie qua cấu hình HTTPS trong kiểm thử API; chưa kiểm tra qua reverse proxy TLS thật.
 
