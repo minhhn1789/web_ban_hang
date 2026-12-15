@@ -1,0 +1,72 @@
+import { useEffect, useState } from "react";
+import { getStoreProduct, RequestError, type StoreProductDetail } from "../services/api";
+
+const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
+
+function ProductLinkCard({ product }: { product: StoreProductDetail["related"][number] }) {
+  return <a href={`/products/${product.id}`} className="group block overflow-hidden bg-white transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a25360]">
+    <div className="relative aspect-[4/5] overflow-hidden bg-[#eee9df]"><img src={product.imageUrl} alt={product.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />{!product.inStock && <span className="absolute left-3 top-3 rounded-full bg-[#253d31] px-3 py-1.5 text-xs text-white">Hết hàng</span>}</div>
+    <div className="p-4"><p className="text-xs text-[#69786f]">{product.category.name}</p><h3 className="mt-1 font-medium">{product.name}</h3><p className="mt-2 text-sm font-medium">{money.format(product.price)}</p></div>
+  </a>;
+}
+
+export function ProductDetail({ productId }: { productId: number }) {
+  const [product, setProduct] = useState<StoreProductDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notFound, setNotFound] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+
+  async function load(signal?: AbortSignal) {
+    setLoading(true); setError(""); setNotFound(false);
+    try {
+      const value = await getStoreProduct(productId, signal);
+      if (signal?.aborted) return;
+      setProduct(value); setQuantity(1);
+    } catch (cause) {
+      if (signal?.aborted) return;
+      setNotFound(cause instanceof RequestError && cause.status === 404);
+      setError(cause instanceof RequestError ? cause.message : "Không thể tải mẫu hoa. Vui lòng thử lại.");
+    } finally { if (!signal?.aborted) setLoading(false); }
+  }
+
+  useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [productId]);
+
+  if (loading) return <main className="min-h-svh bg-[#f8f5ef] px-5 py-16 text-center text-[#253d31]"><p role="status">Đang tải mẫu hoa…</p></main>;
+  if (error || !product) return <main className="grid min-h-svh place-items-center bg-[#f8f5ef] px-5 text-center text-[#253d31]"><section><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">{notFound ? "404" : "Nhà Hoa"}</p><h1 className="my-3 font-serif text-3xl">{notFound ? "Không tìm thấy mẫu hoa" : "Chưa tải được mẫu hoa"}</h1><p role="alert" className="text-sm text-[#55665d]">{error}</p>{!notFound && <button type="button" onClick={() => void load()} className="mt-5 min-h-11 rounded-full border border-[#253d31]/25 px-5 text-sm underline">Thử tải lại</button>}<a href="/products" className="mt-5 block text-sm underline">Quay lại bộ sưu tập</a></section></main>;
+
+  const soldOut = !product.inStock;
+  function setPositiveQuantity(value: number) { setQuantity(Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1); }
+
+  return <main className="min-h-svh bg-[#f8f5ef] text-[#253d31]">
+    <header className="border-b border-[#253d31]/10"><nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5" aria-label="Điều hướng chính"><a href="/" className="font-serif text-2xl">Nhà Hoa</a><div className="flex gap-5 text-sm"><a className="underline underline-offset-4" href="/products">Tìm hoa</a><a href="/login">Tài khoản</a></div></nav></header>
+    <section className="mx-auto max-w-7xl px-5 pb-10 pt-6">
+      <nav aria-label="Đường dẫn trang" className="mb-7 text-sm text-[#55665d]"><a href="/" className="underline">Trang chủ</a><span className="mx-2" aria-hidden="true">/</span><a href="/products" className="underline">Mẫu hoa</a><span className="mx-2" aria-hidden="true">/</span><span aria-current="page">{product.name}</span></nav>
+      <div className="grid gap-8 md:grid-cols-2 md:gap-12">
+        <div className="overflow-hidden bg-[#eee9df]"><img src={product.imageUrl} alt={product.name} className="aspect-[4/5] max-h-[760px] w-full object-cover" /></div>
+        <div className="flex flex-col justify-center py-3 md:py-10">
+          <p className="text-xs uppercase tracking-[.2em] text-[#a25360]">{product.category.name}</p>
+          <h1 className="my-4 font-serif text-4xl leading-tight md:text-5xl">{product.name}</h1>
+          <p className="text-2xl font-medium">{money.format(product.price)}</p>
+          <p className="mt-5 text-sm leading-7 text-[#55665d]">{product.description}</p>
+          <p className={`mt-6 text-sm font-medium ${soldOut ? "text-[#a25360]" : "text-[#253d31]"}`} role="status">{soldOut ? "Hết hàng" : "Còn hàng"}</p>
+          <fieldset disabled={soldOut} className="mt-5">
+            <legend className="mb-2 text-sm font-medium">Số lượng</legend>
+            <div className="inline-flex items-center overflow-hidden rounded-full border border-[#253d31]/20 bg-white">
+              <button type="button" aria-label="Giảm số lượng" disabled={soldOut || quantity <= 1} onClick={() => setPositiveQuantity(quantity - 1)} className="min-h-11 min-w-11 disabled:opacity-40">−</button>
+              <input type="number" min="1" step="1" aria-label="Số lượng hoa" value={quantity} disabled={soldOut} onChange={(event) => setPositiveQuantity(Number(event.target.value))} className="h-11 w-16 border-x border-[#253d31]/10 bg-transparent text-center disabled:opacity-50" />
+              <button type="button" aria-label="Tăng số lượng" disabled={soldOut} onClick={() => setPositiveQuantity(quantity + 1)} className="min-h-11 min-w-11 disabled:opacity-40">+</button>
+            </div>
+          </fieldset>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <button type="button" disabled className="min-h-12 rounded-full bg-[#253d31] px-5 text-sm font-medium text-white opacity-60 disabled:cursor-not-allowed">Thêm vào giỏ</button>
+            <button type="button" disabled className="min-h-12 rounded-full border border-[#253d31]/30 px-5 text-sm font-medium opacity-60 disabled:cursor-not-allowed">Mua ngay</button>
+          </div>
+          <p className="mt-3 text-xs text-[#69786f]">{soldOut ? "Mẫu hoa hiện đã hết hàng." : "Tính năng giỏ hàng và mua ngay sẽ sớm khả dụng."}</p>
+        </div>
+      </div>
+    </section>
+    {product.related.length > 0 && <section className="mx-auto max-w-7xl px-5 pb-16 pt-6" aria-labelledby="related-title"><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Cùng danh mục</p><h2 id="related-title" className="mt-2 font-serif text-3xl">Có thể bạn cũng thích</h2><div className="mt-7 grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">{product.related.map((item) => <ProductLinkCard key={item.id} product={item} />)}</div></section>}
+    <footer className="bg-[#253d31] px-5 py-8 text-center text-sm text-white/80"><a href="/products" className="underline underline-offset-4">Quay lại bộ sưu tập</a></footer>
+  </main>;
+}

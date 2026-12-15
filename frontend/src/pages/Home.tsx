@@ -7,7 +7,7 @@ type CatalogState = "loading" | "ready" | "error";
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 
 function ProductCard({ product }: { product: StoreProduct }) {
-  return <article className="group overflow-hidden rounded-2xl bg-white shadow-[0_12px_35px_rgba(37,61,49,.07)] transition-transform duration-200 hover:-translate-y-0.5">
+  return <a href={`/products/${product.id}`} className="group block overflow-hidden rounded-2xl bg-white shadow-[0_12px_35px_rgba(37,61,49,.07)] transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a25360]">
     <div className="relative aspect-[4/5] overflow-hidden bg-[#eee9df]">
       <img src={product.imageUrl} alt={product.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
       {!product.inStock && <span className="absolute left-3 top-3 rounded-full bg-[#253d31] px-3 py-1.5 text-xs text-white">Hết hàng</span>}
@@ -17,7 +17,7 @@ function ProductCard({ product }: { product: StoreProduct }) {
       <h3 className="mt-1 font-medium">{product.name}</h3>
       <p className="mt-2 text-sm font-medium">{money.format(product.price)}</p>
     </div>
-  </article>;
+  </a>;
 }
 
 export function Home() {
