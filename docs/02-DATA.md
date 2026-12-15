@@ -22,12 +22,14 @@ erDiagram
 | sessions | user_id FK users, token_hash UNIQUE, expires_at. Index user_id và expires_at. |
 | categories | name, is_visible boolean. Chỉ ẩn/hiện. |
 | products | category_id FK categories, name, description, image_key, price > 0, stock int ≥ 0, is_visible, is_featured, version int cho cập nhật tồn. Index category_id và created_at. |
-| shipping_zones | code UNIQUE thuộc FL, LC, TL, fee ≥ 0 mặc định 0. Khóa sửa mã. |
+| shipping_zones | code UNIQUE thuộc FL, LC, TL, fee ≥ 0 mặc định 0, created_at, updated_at. Khóa sửa mã. |
 | orders | user_id FK users, zone_id FK shipping_zones, zone_code, buyer_name, buyer_phone, recipient_name, recipient_phone, address, delivery_date, card_message?, shop_note?, payment_method COD, subtotal, shipping_fee, total, status, paid_at?, idempotency_key, request_hash. UNIQUE(user_id,idempotency_key). Index (user_id,created_at), (status,delivery_date), created_at. |
 | order_items | order_id FK orders, product_id FK products, product_code, product_name, unit_price > 0, quantity int > 0, line_total = unit_price × quantity. UNIQUE(order_id,product_id). |
 | order_status_history | order_id FK orders, actor_id FK users, from_status? (null lúc tạo), to_status, reason?, internal_note?, restocked? boolean. Index (order_id,created_at,id). |
 
 Dùng FK hạn chế xóa các bản ghi đã tham chiếu. subtotal = tổng line_total, total = subtotal + shipping_fee. Các giá trị tiền và dữ liệu người nhận lưu trên đơn. Danh sách khách lọc role CUSTOMER. Dashboard cộng subtotal của COMPLETED, đếm tất cả mẫu kể cả đang ẩn, đếm riêng mẫu stock = 0, đếm PENDING và lấy 5 đơn gần nhất.
+
+Migration `20261215000000_shipping_zones` tạo bảng với ràng buộc mã FL/LC/TL và phí không âm. Sau migration, bootstrap chạy `npm run seed:shipping`; lệnh này thêm mã còn thiếu với phí 0 và bỏ qua mã đã tồn tại để giữ mức phí đã chỉnh.
 
 ## Máy trạng thái
 

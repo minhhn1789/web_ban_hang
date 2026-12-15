@@ -26,6 +26,17 @@ const unavailable = z.strictObject({
   }),
 });
 
+const shippingZone = z.strictObject({
+  id: z.number().int().positive(),
+  code: z.enum(["FL", "LC", "TL"]),
+  fee: z.number().int().nonnegative(),
+});
+const shippingZonesReadyBody = z.strictObject({
+  success: z.literal(true),
+  data: z.array(shippingZone),
+});
+const shippingZonesUnavailableBody = unavailable;
+
 function response<T extends z.ZodType>(description: string, schema: T, example: z.output<T>) {
   return {
     description,
@@ -44,8 +55,23 @@ export function createApp(db: PrismaClient) {
   const app = express();
   app.use(express.json({ limit: "32kb" }));
   app.use("/api/v1/auth", createAuthRouter(db));
-
-  app.get("/api/v1/health", async (_req, res) => {
+  const shippingZonesPath = "/api/v1/shipping-zones";
+  app.get(shippingZonesPath, async (_req, res) => {
+    res.set("Cache-Control", cacheControl);
+    let data;
+    try {
+      data = await db.shippingZone.findMany({
+        select: { id: true, code: true, fee: true },
+        orderBy: { id: "asc" },
+      });
+    } catch {
+      res.status(503).json(shippingZonesUnavailableBody.parse(unavailableBody));
+      return;
+    }
+    res.json(shippingZonesReadyBody.parse({ success: true, data }));
+  });
+  const path = "/api/v1/health";
+  app.get(path, async (_req, res) => {
     res.set("Cache-Control", cacheControl);
     try {
       await db.$queryRaw`SELECT 1`;
@@ -57,11 +83,26 @@ export function createApp(db: PrismaClient) {
   });
 
   if (process.env.NODE_ENV === "development") {
-    const path = "/api/v1/health";
     const spec = {
       openapi: "3.1.0",
       info: { title: "Nhà Hoa", version: "1.0.0" },
       paths: {
+        [shippingZonesPath]: {
+          get: {
+            summary: "Xem phí giao theo vùng",
+            responses: {
+              200: response("Danh sách ba vùng giao và phí hiện tại", shippingZonesReadyBody, {
+                success: true,
+                data: [
+                  { id: 1, code: "FL", fee: 0 },
+                  { id: 2, code: "LC", fee: 0 },
+                  { id: 3, code: "TL", fee: 0 },
+                ],
+              }),
+              503: response("Không đọc được vùng giao", shippingZonesUnavailableBody, unavailableBody),
+            },
+          },
+        },
         [path]: {
           get: {
             summary: "Kiểm tra kết nối PostgreSQL",

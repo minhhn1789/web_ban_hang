@@ -4,4 +4,4 @@ COPY package*.json ./
 COPY prisma ./prisma
 RUN npm ci && npm run generate
 COPY . .
-CMD ["sh", "-c", "npm run migrate && npm run dev"]
+CMD ["sh", "-c", "npm run migrate && npm run seed:shipping && npm run dev"]

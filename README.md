@@ -1,6 +1,6 @@
 # Nhà Hoa
 
-NH-01 cung cấp trang trạng thái React và API Express đọc PostgreSQL bằng Prisma. NH-03 thêm biểu mẫu đăng ký khách hàng, POST `/api/v1/auth/register` và CSRF cho yêu cầu công khai. Xem [kế hoạch](docs/07-TICKETS.md) cho các tính năng tiếp theo. Chưa có đăng nhập thật, dữ liệu demo, tài khoản quản trị, vùng giao hay Adminer.
+NH-01 cung cấp trang trạng thái React và API Express đọc PostgreSQL bằng Prisma. NH-02 bổ sung vùng giao FL, LC, TL; trang chủ tải phí hiện tại từ API và cho thử lại nếu tải lỗi. Vùng mới bắt đầu phí 0; chạy lại bootstrap giữ phí đã chỉnh. NH-03 thêm biểu mẫu đăng ký khách hàng, POST `/api/v1/auth/register` và CSRF cho yêu cầu công khai. Xem [kế hoạch](docs/07-TICKETS.md) cho các tính năng tiếp theo. Chưa có đăng nhập thật, dữ liệu demo hay tài khoản quản trị.
 
 ## Khởi động
 
@@ -10,11 +10,29 @@ Cần Docker Engine có Compose v2 hoặc Docker Desktop chạy Linux containers
 docker compose up --build
 ```
 
-- Mở [Nhà Hoa](http://localhost:5173). Trang gọi [health qua proxy](http://localhost:5173/api/v1/health) mỗi 5 giây, tự phục hồi khi kết nối trở lại.
+- Mở [Nhà Hoa](http://localhost:5173). Trang gọi [health qua proxy](http://localhost:5173/api/v1/health) mỗi 5 giây và tải [phí giao](http://localhost:5173/api/v1/shipping-zones) qua proxy.
 - [Express](http://localhost:3000/api/v1/health) trả 200 khi truy vấn thành công, 503 nếu PostgreSQL lỗi. [Swagger UI](http://localhost:3000/api/docs/) và [OpenAPI](http://localhost:3000/api/openapi.json) chỉ bật trong development.
-- PostgreSQL chỉ mở trong mạng Compose. Backend đợi DB sẵn sàng rồi chạy `prisma migrate deploy` trước khi phục vụ. Migration tạo bảng nghiệp vụ đã triển khai, hiện có `users` với email chuẩn hóa duy nhất.
+- PostgreSQL chỉ mở trong mạng Compose. Backend đợi DB sẵn sàng rồi chạy `prisma migrate deploy`, `npm run seed:shipping` trước khi phục vụ. Seed tạo các vùng còn thiếu với phí 0 và không ghi đè phí có sẵn.
+- Migration tạo bảng nghiệp vụ đã triển khai, gồm `users` với email chuẩn hóa duy nhất.
 - Sửa mã trong `frontend/src` hoặc `backend/src` để tự tải lại. Khi đổi dependency hoặc migration, chạy lại với `--build`.
 - Dừng bằng `docker compose down`. Lệnh này giữ volume `postgres_data` và `product_images`. Giữ nguyên tên dự án và cấu hình DB để dùng lại dữ liệu.
+
+## Kiểm tra vùng giao NH-02
+
+Trong môi trường test cô lập sau khi khởi động Compose, chạy `docker compose exec backend npm run seed:shipping` nhiều lần để xác nhận seed có thể chạy lại. Bộ API kiểm tra ba mã vùng, phí mặc định và seed lần hai khi phí LC đã đổi; Playwright kiểm tra trạng thái tải, lỗi, thử lại và định dạng VND.
+
+```sh
+docker compose exec backend npm test
+docker compose exec frontend npm test
+```
+
+### Kết quả đã chạy cho NH-02
+
+Trong PostgreSQL thử nghiệm cục bộ, đã chạy `npm run generate`, `npm run typecheck`, `npm run build`, `npm run migrate`, `npm run seed:shipping` và `npm test` ở backend. Cả 5 API tests đạt, gồm hai ca seed chạy lại giữ nguyên phí LC đã sửa, phản hồi 200 có đúng ba vùng, OpenAPI khớp phản hồi, và lỗi PostgreSQL trả 503 tiếng Việt.
+
+Ở frontend, `npm run typecheck`, `npm run build` và `npm test` đều đạt. Hai Playwright tests xác nhận phí lấy qua proxy, trạng thái tải/lỗi, thử lại và định dạng VND. `docker compose --env-file .env.example config --services` trả về ba dịch vụ postgres, backend và frontend.
+
+Môi trường chưa có Docker Engine nên chưa chạy container bằng `docker compose up --build`. Vì module đơn hàng chưa được triển khai, tác động phí mới lên đơn sau này và việc giữ nguyên phí trong đơn cũ chưa thể xác minh ở ticket này.
 
 ## T20 trong môi trường riêng
 
