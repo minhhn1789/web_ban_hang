@@ -1,10 +1,10 @@
 # Nhà Hoa
 
-NH-01 cung cấp trang trạng thái React và API Express đọc PostgreSQL bằng Prisma. Xem [kế hoạch](docs/07-TICKETS.md) cho các tính năng tiếp theo. Chưa có dữ liệu demo, tài khoản quản trị, vùng giao hay Adminer.
+NH-01 cung cấp trang trạng thái React và API Express đọc PostgreSQL bằng Prisma. NH-03 thêm biểu mẫu đăng ký khách hàng, POST `/api/v1/auth/register` và CSRF cho yêu cầu công khai. Xem [kế hoạch](docs/07-TICKETS.md) cho các tính năng tiếp theo. Chưa có đăng nhập thật, dữ liệu demo, tài khoản quản trị, vùng giao hay Adminer.
 
 ## Khởi động
 
-Cần Docker Engine có Compose v2 hoặc Docker Desktop chạy Linux containers. Tại gốc repo, sao chép `.env.example` thành `.env` (PowerShell dùng `Copy-Item .env.example .env`). Đặt mật khẩu PostgreSQL riêng bằng chữ và số ngẫu nhiên trước lần chạy đầu. Compose nội suy `DATABASE_URL` từ ba biến PostgreSQL. Các giá trị admin và phiên chỉ là mẫu dành cho các ticket sau. Giữ tệp riêng ngoài Git.
+Cần Docker Engine có Compose v2 hoặc Docker Desktop chạy Linux containers. Tại gốc repo, sao chép `.env.example` thành `.env` (PowerShell dùng `Copy-Item .env.example .env`). Đặt mật khẩu PostgreSQL riêng và `SESSION_SECRET` ít nhất 32 ký tự ngẫu nhiên trước lần chạy đầu. Compose nội suy `DATABASE_URL` từ ba biến PostgreSQL và yêu cầu `SESSION_SECRET` cho CSRF. `ADMIN_EMAIL` và `ADMIN_PASSWORD` còn là giá trị mẫu. Giữ `.env` riêng ngoài Git.
 
 ```sh
 docker compose up --build
@@ -12,7 +12,7 @@ docker compose up --build
 
 - Mở [Nhà Hoa](http://localhost:5173). Trang gọi [health qua proxy](http://localhost:5173/api/v1/health) mỗi 5 giây, tự phục hồi khi kết nối trở lại.
 - [Express](http://localhost:3000/api/v1/health) trả 200 khi truy vấn thành công, 503 nếu PostgreSQL lỗi. [Swagger UI](http://localhost:3000/api/docs/) và [OpenAPI](http://localhost:3000/api/openapi.json) chỉ bật trong development.
-- PostgreSQL chỉ mở trong mạng Compose. Backend đợi DB sẵn sàng rồi chạy `prisma migrate deploy` trước khi phục vụ. Migration đầu chuẩn bị schema public, chưa tạo bảng nghiệp vụ.
+- PostgreSQL chỉ mở trong mạng Compose. Backend đợi DB sẵn sàng rồi chạy `prisma migrate deploy` trước khi phục vụ. Migration tạo bảng nghiệp vụ đã triển khai, hiện có `users` với email chuẩn hóa duy nhất.
 - Sửa mã trong `frontend/src` hoặc `backend/src` để tự tải lại. Khi đổi dependency hoặc migration, chạy lại với `--build`.
 - Dừng bằng `docker compose down`. Lệnh này giữ volume `postgres_data` và `product_images`. Giữ nguyên tên dự án và cấu hình DB để dùng lại dữ liệu.
 
@@ -43,6 +43,33 @@ docker compose -p nh01test --env-file .env.test exec backend ls /app/images/nh01
 docker compose -p nh01test --env-file .env.test exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT finished_at FROM _prisma_migrations"'
 docker compose -p nh01test --env-file .env.test down
 ```
+
+
+## NH-03 · Đăng ký khách hàng
+
+Mở `/register` để tạo tài khoản. API trim họ tên và email, lưu email chữ thường, luôn gán CUSTOMER ở máy chủ, kiểm tra email trùng bằng unique index không phân biệt hoa thường trong PostgreSQL và băm mật khẩu bằng Argon2id. `/api/v1/auth/me` cấp CSRF token ký; POST đăng ký yêu cầu cookie, `X-CSRF-Token` và Origin đúng với `APP_ORIGIN`. Lỗi validation trả trường và thông báo tiếng Việt.
+
+Sau đăng ký, giao diện mở `/login` và giữ `next` chỉ khi đó là đường dẫn nội bộ. `/login` hiện là trang thông báo tạm; xử lý đăng nhập và phiên thuộc NH-04.
+
+Với môi trường kiểm thử, trỏ `TEST_DATABASE_URL` đến một DB PostgreSQL cô lập đã được migrate. Bộ API chỉ dọn các email bắt đầu bằng `nh03-` và không reset DB. Chạy các ca liên quan:
+
+```sh
+cd backend
+npm run migrate
+npm test -- tests/registration.test.ts
+npm run typecheck
+npm run build
+cd ../frontend
+BASE_URL=http://localhost:5173 npm test -- tests/registration.spec.ts
+npm run typecheck
+npm run build
+```
+
+### Kết quả NH-03
+
+Ngày 15-12-2026, dùng Node 24.24.0, PostgreSQL 17.7 trong cluster riêng ở cổng 55432 và Chromium 1200. Migration chạy trên DB sạch. Backend có 8/8 test đạt (2 health, 6 đăng ký); Playwright có 3/3 test đăng ký đạt; kiểm tra kiểu và build cả backend/frontend đạt. Vì máy host không có lệnh `npm`, các lệnh được gọi qua portable npm CLI: `node $npmCli ...`, với `$npmCli` trỏ tới `%TEMP%\nh-runtime-1215\package\bin\npm-cli.js`. Playwright chạy tại `http://127.0.0.1:5174` để tránh đụng máy chủ đang dùng cổng 5173. Không dùng hoặc thay đổi DB có sẵn.
+
+Chưa xác minh Docker Compose hoặc cookie Secure qua HTTPS vì môi trường kiểm thử không có Docker Engine. Trang đăng nhập chỉ là đích tạm thời; NH-04 cần thay bằng form và API đăng nhập thực.
 
 ## Kết quả NH-01
 
