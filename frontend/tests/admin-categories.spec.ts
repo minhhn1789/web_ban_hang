@@ -1,0 +1,65 @@
+import { expect, test } from "@playwright/test";
+
+const admin = { id: 3, fullName: "Quản trị Nhà Hoa", email: "admin@example.test", role: "ADMIN" as const };
+
+test("NH-08: tìm, tạo, sửa, ẩn rồi hiện danh mục bằng API quản trị", async ({ page }) => {
+  let categories = [{ id: 12, code: "DM000012", name: "Sinh nhật", isVisible: true }];
+  await page.route("**/api/v1/admin/auth/csrf", (route) => route.fulfill({ json: { success: true, data: { csrfToken: "csrf" } } }));
+  await page.route("**/api/v1/admin/auth/me", (route) => route.fulfill({ json: { success: true, data: { user: admin } } }));
+  await page.route("**/api/v1/admin/categories**", async (route) => {
+    const request = route.request();
+    if (request.method() === "GET") {
+      const url = new URL(request.url());
+      const q = url.searchParams.get("q")?.toLowerCase() ?? "";
+      const visible = url.searchParams.get("visible");
+      const filtered = categories.filter((item) => item.name.toLowerCase().includes(q) || item.code.toLowerCase().includes(q))
+        .filter((item) => visible === null || String(item.isVisible) === visible);
+      await route.fulfill({ json: { success: true, data: filtered, meta: { page: 1, pageSize: 10, total: filtered.length, totalPages: filtered.length ? 1 : 0 } } });
+      return;
+    }
+    expect(request.headers()["x-csrf-token"]).toBe("csrf");
+    if (request.method() === "POST") {
+      const body = request.postDataJSON() as { name: string; isVisible: boolean };
+      const created = { id: 13, code: "DM000013", ...body };
+      categories.push(created);
+      await route.fulfill({ status: 201, json: { success: true, data: created } });
+      return;
+    }
+    const id = Number(new URL(request.url()).pathname.split("/").at(-1));
+    const item = categories.find((category) => category.id === id)!;
+    Object.assign(item, request.postDataJSON());
+    await route.fulfill({ json: { success: true, data: item } });
+  });
+
+  await page.goto("/admin/categories");
+  await expect(page.getByRole("heading", { name: "Danh mục", level: 1 })).toBeVisible();
+  await expect(page.getByText("DM000012")).toBeVisible();
+  await page.getByLabel("Tìm theo tên hoặc mã danh mục").fill("00012");
+  await page.getByRole("button", { name: "Tìm kiếm" }).click();
+  await expect(page.getByText("Sinh nhật")).toBeVisible();
+  await page.getByLabel("Tìm theo tên hoặc mã danh mục").fill("");
+  await page.getByRole("button", { name: "Tìm kiếm" }).click();
+
+  await page.getByRole("button", { name: "Thêm danh mục" }).click();
+  await page.getByLabel("Tên danh mục").fill("  Kỷ niệm  ");
+  await page.getByRole("button", { name: "Lưu danh mục" }).click();
+  await expect(page.getByRole("status")).toContainText("Danh mục đã tạo thành công.");
+  await expect(page.getByText("Kỷ niệm")).toBeVisible();
+  await expect(page.getByText("DM000013")).toBeVisible();
+
+  await page.getByRole("button", { name: "Sửa" }).last().click();
+  await page.getByLabel("Tên danh mục").fill("Ngày cưới");
+  await page.getByRole("button", { name: "Lưu danh mục" }).click();
+  await expect(page.getByRole("status")).toContainText("Danh mục đã cập nhật thành công.");
+  await expect(page.getByText("Ngày cưới")).toBeVisible();
+
+  await page.getByRole("button", { name: "Ẩn" }).last().click();
+  await expect(page.getByRole("dialog")).toContainText("Trạng thái hiển thị riêng của từng mẫu được giữ nguyên");
+  await page.getByRole("button", { name: "Ẩn danh mục" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã ẩn danh mục thành công.");
+  await expect(page.getByText("Đang ẩn")).toBeVisible();
+  await page.getByRole("button", { name: "Hiện" }).last().click();
+  await page.getByRole("button", { name: "Hiện danh mục" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã hiện danh mục thành công.");
+  await expect(page.getByText("Đang hiển thị").last()).toBeVisible();
+});

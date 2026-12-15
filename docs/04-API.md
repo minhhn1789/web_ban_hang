@@ -36,7 +36,7 @@ meta dùng cho danh sách phân trang. page bắt đầu 1. Thứ tự mặc đ�
 |---|---|
 | GET /products | q,categoryId,minPrice,maxPrice,sort=newest/priceAsc/priceDesc,featured,page → danh sách 12/trang. Trang chủ lấy tối đa 8 mỗi nhóm. |
 | GET /products/:id | → thẻ sản phẩm, description và related tối đa 4 thẻ |
-| GET /categories | → các danh mục hiện, mỗi mục id,name,code |
+| GET /categories | → chỉ danh mục đang hiện, mỗi mục id,name,code (`DM000001`; mã ghép ID và đệm tối thiểu 6 chữ số) |
 | GET /shipping-zones | → `{success:true,data:[{id,code,fee}]}` của ba vùng theo thứ tự FL, LC, TL. Khi PostgreSQL lỗi trả 503 `DATABASE_UNAVAILABLE`. |
 
 Thẻ gồm id,code,name,price,imageUrl,category,inStock,isFeatured. Không trả stock cho khách. Áp điều kiện hiện của cả danh mục và mẫu cho mọi truy vấn công khai. Tìm tên chuẩn hóa dấu và hoa thường ở cả hai phía trước phân trang. Giá lọc tính cả hai đầu.
@@ -78,9 +78,9 @@ Mọi danh sách quản trị phân trang nhận page, trả 10 dòng và meta. 
 | POST /admin/products | multipart name,categoryId,description,price,stock,image,isVisible,isFeatured → sản phẩm |
 | GET /admin/products/:id | → đầy đủ dữ liệu form và version |
 | PATCH /admin/products/:id | version và trường thay đổi, multipart khi thay ảnh → sản phẩm. Version cũ trả 409 STALE_PRODUCT. |
-| GET /admin/categories | q,visible,page → id,code,name,isVisible. Form chọn danh mục tải đủ các trang khi cần. |
-| POST /admin/categories | name,isVisible → danh mục |
-| PATCH /admin/categories/:id | name hoặc isVisible → danh mục |
+| GET /admin/categories | q (tên hoặc mã),visible=true/false,page → 10 mục/trang gồm id,code,name,isVisible và meta. |
+| POST /admin/categories | ADMIN + CSRF riêng và Origin cùng nguồn; name,isVisible? → danh mục (201). Tên được trim, dài 2–100 ký tự; mặc định hiện. |
+| PATCH /admin/categories/:id | ADMIN + CSRF riêng và Origin cùng nguồn; name hoặc isVisible → danh mục. Ẩn chỉ đổi trạng thái nhóm, không đổi trạng thái hiển thị riêng của mẫu. |
 | GET /admin/orders | q (mã, tên, điện thoại),status,orderedDate,deliveryDate,page → tóm tắt kèm người đặt/nhận |
 | GET /admin/orders/:id | → chi tiết quản trị |
 | PATCH /admin/orders/:id/status | expectedStatus,status và các trường điều kiện dưới đây → chi tiết mới |

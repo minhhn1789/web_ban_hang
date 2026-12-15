@@ -68,6 +68,12 @@ docker compose -p nh01test --env-file .env.test down
 
 Bootstrap gọi `npm run seed:admin` sau migration mỗi lần backend khởi động. Email được chuẩn hóa chữ thường. Lần đầu tạo user ADMIN với mật khẩu băm Argon2id; lần chạy sau không thay mật khẩu. Nếu email đã thuộc CUSTOMER, bootstrap dừng và báo rõ xung đột, không đổi role. Có thể gọi `docker compose exec backend npm run seed:admin` để kiểm tra lặp lại.
 
+### Danh mục (NH-08)
+
+Quản trị danh mục tại `/admin/categories`. Mã có dạng `DM000001`, phát sinh từ ID và không đổi khi sửa hoặc ẩn/hiện. API công khai `GET /api/v1/categories` chỉ trả danh mục đang hiện; API quản trị `GET`, `POST /api/v1/admin/categories` và `PATCH /api/v1/admin/categories/:id` yêu cầu quyền ADMIN. Ghi dữ liệu yêu cầu CSRF quản trị và Origin cùng nguồn. Ẩn danh mục không xóa nhóm và không sửa trạng thái hiển thị riêng của sản phẩm.
+
+Kiểm tra NH-08: `cd backend; npm test -- tests/categories.test.ts` cần PostgreSQL cô lập qua `TEST_DATABASE_URL`; `cd frontend; npm test -- tests/admin-categories.spec.ts` cần máy chủ frontend cùng API theo `BASE_URL`. Trong lần triển khai NH-08, chưa chạy được: máy hiện tại không có npm hoặc dependencies cục bộ trong `backend/node_modules` và `frontend/node_modules`; chưa xác minh API với PostgreSQL và giao diện với Playwright. Không đánh dấu T05 đạt.
+
 Đăng nhập ở `/admin/login`. API lấy CSRF qua `/api/v1/admin/auth/csrf`, với cookie `NH_ADMIN_CSRF` có Path `/api/v1/admin/auth`; mọi POST vẫn gửi `X-CSRF-Token` và Origin cùng nguồn. Phiên admin dùng `NH_SESSION` có Path `/api/v1`, hết hạn tuyệt đối sau 8 giờ. `/admin` chỉ hiện shell khi API xác nhận phiên ADMIN. Menu có thể thu gọn; đăng xuất thu hồi phiên.
 
 Kiểm thử NH-05 dùng PostgreSQL và Chromium riêng, không reset DB dùng chung:

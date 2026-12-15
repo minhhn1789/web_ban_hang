@@ -8,9 +8,10 @@ import "./style.css";
 
 const path = window.location.pathname.replace(/\/$/, "") || "/";
 const adminPage = path === "/admin/login" || path === "/admin" || path.startsWith("/admin/");
-document.title = path === "/admin/login" ? "Nhà Hoa · Đăng nhập quản trị" : adminPage ? "Nhà Hoa · Quản trị" : path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/account" ? "Nhà Hoa · Hồ sơ" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
+const categoriesPage = path === "/admin/categories";
+document.title = path === "/admin/login" ? "Nhà Hoa · Đăng nhập quản trị" : categoriesPage ? "Nhà Hoa · Danh mục" : adminPage ? "Nhà Hoa · Quản trị" : path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/account" ? "Nhà Hoa · Hồ sơ" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
 createRoot(document.getElementById("root")!).render(
-  adminPage ? <AdminPage loginPage={path === "/admin/login"} />
+  adminPage ? <AdminPage loginPage={path === "/admin/login"} categoriesPage={categoriesPage} />
     : path === "/register" ? <Register />
     : path === "/login" ? <Login />
       : path === "/account" ? <Account />
