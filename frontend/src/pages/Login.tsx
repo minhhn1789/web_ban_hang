@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { getAuthState, loginCustomer, logoutCustomer, RequestError, safeInternalDestination, type AuthState } from "../services/api";
+import { getAuthState, loginCustomer, RequestError, safeInternalDestination, type AuthState } from "../services/api";
+import { logoutAndClearAuth } from "../services/logout";
 
 export function Login() {
   const destination = safeInternalDestination(new URLSearchParams(window.location.search).get("next"));
@@ -48,10 +49,7 @@ export function Login() {
     setError("");
     setSubmitting(true);
     try {
-      await logoutCustomer(auth.csrfToken);
-      setAuth({ ...auth, user: null });
-    } catch (cause) {
-      setError(cause instanceof RequestError ? cause.message : "Không thể đăng xuất. Vui lòng thử lại.");
+      await logoutAndClearAuth(auth, setAuth, setError, "Không thể đăng xuất. Vui lòng thử lại.");
     } finally {
       setSubmitting(false);
     }

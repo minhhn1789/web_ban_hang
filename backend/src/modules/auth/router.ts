@@ -54,7 +54,7 @@ export function createAuthRouter(db: PrismaClient) {
       return;
     }
     const csrfToken = makeCsrfToken();
-    setCsrfCookie(res, csrfToken);
+    setCsrfCookie(req, res, csrfToken);
     res.set("Cache-Control", cacheControl);
     res.json(meSuccess.parse({ success: true, data: { user, csrfToken } }));
   });
@@ -71,7 +71,7 @@ export function createAuthRouter(db: PrismaClient) {
       const result = await loginCustomer(db, parsed.data, req.ip ?? req.socket.remoteAddress ?? "unknown");
       const csrfToken = makeCsrfToken();
       setSessionCookie(req, res, result.token);
-      setCsrfCookie(res, csrfToken);
+      setCsrfCookie(req, res, csrfToken);
       res.json(loginSuccess.parse({ success: true, data: { user: result.user, csrfToken } }));
     } catch (error) {
       if (error instanceof InvalidCredentials) {
@@ -101,7 +101,7 @@ export function createAuthRouter(db: PrismaClient) {
       await revokeCustomerSession(db, req);
       clearSessionCookie(req, res);
       const csrfToken = makeCsrfToken();
-      setCsrfCookie(res, csrfToken);
+      setCsrfCookie(req, res, csrfToken);
       res.json(logoutSuccess.parse({ success: true, data: { loggedOut: true } }));
     } catch {
       res.status(500).json({ success: false, error: { code: "INTERNAL_ERROR", message: "Không thể đăng xuất lúc này." } });
@@ -170,6 +170,8 @@ export function authOpenApiPaths() {
               },
             },
           },
+          500: documentedError("Lỗi nội bộ", "INTERNAL_ERROR", "Không thể cấp token CSRF lúc này.", 500),
+          503: documentedError("Không thể xác minh phiên", "DATABASE_UNAVAILABLE", "Không thể xác minh phiên đăng nhập.", 503),
         },
       },
     },
@@ -193,10 +195,19 @@ export function authOpenApiPaths() {
               "Set-Cookie": { description: "Phiên HttpOnly, SameSite=Lax, hết hạn tuyệt đối sau 7 ngày; Secure khi HTTPS.", schema: { type: "string" } },
             },
           },
+          400: documentedError("JSON không hợp lệ", "INVALID_JSON", "Dữ liệu JSON không hợp lệ.", 400),
           401: documentedError("Email hoặc mật khẩu không đúng", "INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng.", 401),
           403: documentedError("CSRF không hợp lệ", "CSRF_INVALID", "Yêu cầu không hợp lệ.", 403),
+          413: documentedError("Yêu cầu quá lớn", "PAYLOAD_TOO_LARGE", "Dữ liệu gửi lên vượt quá giới hạn.", 413),
           422: documentedError("Dữ liệu không hợp lệ", "VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin.", 422),
-          429: documentedError("Thử đăng nhập quá nhiều", "RATE_LIMITED", "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi 15 phút rồi thử lại.", 429),
+          429: {
+            ...documentedError("Thử đăng nhập quá nhiều", "RATE_LIMITED", "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi 15 phút rồi thử lại.", 429),
+            headers: {
+              "Cache-Control": { required: true, schema: { type: "string", const: cacheControl }, example: cacheControl },
+              "Retry-After": { required: true, schema: { type: "string" }, example: "900" },
+            },
+          },
+          500: documentedError("Lỗi nội bộ", "INTERNAL_ERROR", "Không thể đăng nhập lúc này.", 500),
         },
       },
     },
@@ -215,8 +226,11 @@ export function authOpenApiPaths() {
             "Cache-Control": { required: true, schema: { type: "string", const: cacheControl }, example: cacheControl },
             "Set-Cookie": { description: "Xóa cookie phiên và thay token CSRF.", schema: { type: "string" } },
           } },
+          400: documentedError("JSON không hợp lệ", "INVALID_JSON", "Dữ liệu JSON không hợp lệ.", 400),
           401: documentedError("Phiên đăng nhập không còn hợp lệ", "UNAUTHENTICATED", "Vui lòng đăng nhập để tiếp tục.", 401),
           403: documentedError("CSRF không hợp lệ", "CSRF_INVALID", "Yêu cầu không hợp lệ.", 403),
+          413: documentedError("Yêu cầu quá lớn", "PAYLOAD_TOO_LARGE", "Dữ liệu gửi lên vượt quá giới hạn.", 413),
+          500: documentedError("Lỗi nội bộ", "INTERNAL_ERROR", "Không thể đăng xuất lúc này.", 500),
         },
       },
     },
@@ -246,6 +260,7 @@ export function authOpenApiPaths() {
           }),
           400: documentedError("JSON không hợp lệ", "INVALID_JSON", "Dữ liệu JSON không hợp lệ.", 400),
           403: documentedError("CSRF không hợp lệ", "CSRF_INVALID", "Yêu cầu không hợp lệ.", 403),
+          413: documentedError("Yêu cầu quá lớn", "PAYLOAD_TOO_LARGE", "Dữ liệu gửi lên vượt quá giới hạn.", 413),
           409: response("Email đã tồn tại", apiError, {
             success: false,
             error: {
@@ -254,7 +269,6 @@ export function authOpenApiPaths() {
               fields: { email: "Email này đã được đăng ký." },
             },
           }),
-          413: documentedError("Yêu cầu quá lớn", "PAYLOAD_TOO_LARGE", "Dữ liệu gửi lên vượt quá giới hạn.", 413),
           422: errorResponse("Dữ liệu không hợp lệ", "VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin.", 422, {
             fullName: "Họ và tên phải có ít nhất 2 ký tự.",
           }),

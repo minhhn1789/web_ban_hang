@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getStatus } from "../services/health";
 import { getShippingZones, type ShippingZone } from "../services/shipping-zones";
-import { getAuthState, logoutCustomer, type AuthState } from "../services/api";
+import { getAuthState, type AuthState } from "../services/api";
+import { logoutAndClearAuth } from "../services/logout";
 
 const messages = {
   loading: "Đang kiểm tra kết nối…",
@@ -65,14 +66,8 @@ export function Home() {
   }, []);
 
   async function logout() {
-    if (!auth) return;
     setAccountError("");
-    try {
-      await logoutCustomer(auth.csrfToken);
-      setAuth({ ...auth, user: null });
-    } catch {
-      setAccountError("Không thể đăng xuất. Vui lòng thử lại.");
-    }
+    await logoutAndClearAuth(auth, setAuth, setAccountError, "Không thể đăng xuất. Vui lòng thử lại.");
   }
 
   const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });

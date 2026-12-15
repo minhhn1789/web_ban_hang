@@ -26,8 +26,8 @@ services:
       TZ: ${TZ}
       APP_ORIGIN: ${APP_ORIGIN}
       SESSION_SECRET: ${SESSION_SECRET:?Thiếu SESSION_SECRET}
-    ports:
-      - "127.0.0.1:3000:3000"
+    # The API is reachable only from the Compose network through Vite.
+    # This keeps direct host callers from spoofing X-Forwarded-For.
     volumes:
       - ./backend/src:/app/src:ro
       - product_images:/app/images

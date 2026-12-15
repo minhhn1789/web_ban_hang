@@ -129,6 +129,14 @@ describeWithDatabase("đăng nhập và phiên khách hàng NH-04", () => {
     vi.stubEnv("APP_ORIGIN", "http://localhost:5173");
   });
 
+  test("cookie CSRF có Secure khi request HTTPS dù APP_ORIGIN là HTTP", async () => {
+    vi.stubEnv("APP_ORIGIN", "http://localhost:5173");
+    const response = await request(app!).get("/api/v1/auth/me")
+      .set("X-Forwarded-Proto", "https")
+      .expect(200);
+    expect(cookies(response).join("; ")).toMatch(/NH_CSRF=.*Secure/);
+  });
+
   test("đăng xuất thu hồi phiên cũ và xóa cookie phiên", async () => {
     const account = await createAccount();
     const entry = await csrfClient();
@@ -177,6 +185,50 @@ describeWithDatabase("đăng nhập và phiên khách hàng NH-04", () => {
     const response = await login(blocked.client, blocked.csrfToken, account.email, password, sourceIp).expect(429);
     expect(response.body.error.code).toBe("RATE_LIMITED");
   });
+
+  test("đăng nhập thành công xóa bucket tài khoản nhưng giữ bộ đếm lỗi chung của IP", async () => {
+    const first = await createAccount();
+    const second = await createAccount();
+    const sourceIp = "198.51.100.44";
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const entry = await csrfClient();
+      await login(entry.client, entry.csrfToken, first.email, "mat-khau-sai-2026", sourceIp).expect(401);
+    }
+    const success = await csrfClient();
+    await login(success.client, success.csrfToken, first.email, password, sourceIp).expect(200);
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const entry = await csrfClient();
+      const response = await login(entry.client, entry.csrfToken, second.email, "mat-khau-sai-2026", sourceIp);
+      expect(response.status).toBe(attempt === 0 ? 401 : 429);
+    }
+  });
+
+  test("đăng nhập đúng xóa lỗi email đó để có thể thử lại trong cùng cửa sổ", async () => {
+    const account = await createAccount();
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const entry = await csrfClient();
+      await login(entry.client, entry.csrfToken, account.email, "mat-khau-sai-2026", `198.51.100.${50 + attempt}`).expect(401);
+    }
+    const success = await csrfClient();
+    await login(success.client, success.csrfToken, account.email, password, "198.51.100.55").expect(200);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const entry = await csrfClient();
+      await login(entry.client, entry.csrfToken, account.email, "mat-khau-sai-2026", `198.51.100.${60 + attempt}`).expect(401);
+    }
+    const blocked = await csrfClient();
+    await login(blocked.client, blocked.csrfToken, account.email, password, "198.51.100.65").expect(429);
+  });
+
+  test("sáu đăng nhập sai đồng thời chỉ nhận tối đa năm lần thử", async () => {
+    const sourceIp = "198.51.100.46";
+    const entries = await Promise.all(Array.from({ length: 6 }, () => csrfClient()));
+    const responses = await Promise.all(entries.map(({ client, csrfToken }, index) =>
+      login(client, csrfToken, `concurrent-${index}-${randomUUID()}@example.test`, "mat-khau-sai-2026", sourceIp),
+    ));
+    expect(responses.filter(({ status }) => status === 401)).toHaveLength(5);
+    expect(responses.filter(({ status }) => status === 429)).toHaveLength(1);
+  });
 });
 
 test("OpenAPI ghi nhận cookie, CSRF và lỗi giới hạn đăng nhập", async () => {
@@ -187,6 +239,28 @@ test("OpenAPI ghi nhận cookie, CSRF và lỗi giới hạn đăng nhập", asy
   expect(loginPath.parameters).toEqual(expect.arrayContaining([
     expect.objectContaining({ name: "X-CSRF-Token" }), expect.objectContaining({ name: "Origin" }),
   ]));
+  expect(loginPath.responses).toHaveProperty("400");
+  expect(loginPath.responses).toHaveProperty("401");
+  expect(loginPath.responses).toHaveProperty("403");
+  expect(loginPath.responses).toHaveProperty("413");
+  expect(loginPath.responses).toHaveProperty("422");
   expect(loginPath.responses).toHaveProperty("429");
+  expect(loginPath.responses["429"].headers["Retry-After"].example).toBe("900");
+  expect(loginPath.responses).toHaveProperty("500");
+  const mePath = response.body.paths["/api/v1/auth/me"].get;
+  expect(mePath.responses).toHaveProperty("500");
+  expect(mePath.responses).toHaveProperty("503");
+  const logoutPath = response.body.paths["/api/v1/auth/logout"].post;
+  expect(logoutPath.responses).toHaveProperty("401");
+  expect(logoutPath.responses).toHaveProperty("403");
+  expect(logoutPath.responses).toHaveProperty("413");
+  expect(logoutPath.responses).toHaveProperty("500");
+  const registerPath = response.body.paths["/api/v1/auth/register"].post;
+  expect(registerPath.responses).toHaveProperty("400");
+  expect(registerPath.responses).toHaveProperty("403");
+  expect(registerPath.responses).toHaveProperty("409");
+  expect(registerPath.responses).toHaveProperty("413");
+  expect(registerPath.responses).toHaveProperty("422");
+  expect(registerPath.responses).toHaveProperty("500");
   expect(response.body.paths["/api/v1/auth/logout"]).toBeDefined();
 });

@@ -7,7 +7,7 @@ export const customerSessionSeconds = 7 * 24 * 60 * 60;
 const sessionCookieName = "NH_SESSION";
 const failedAttemptLimit = 5;
 const rateWindowMilliseconds = 15 * 60 * 1000;
-const failedAttempts = new Map<string, { count: number; resetAt: number }>();
+const failedAttempts = new Map<string, { count: number; reserved: number; resetAt: number }>();
 const dummyPasswordHash = await argon2.hash("not-a-real-account-password", {
   type: argon2.argon2id, memoryCost: 65_536, timeCost: 3, parallelism: 1,
 });
@@ -99,7 +99,40 @@ function currentCount(key: string, now: number) {
     failedAttempts.delete(key);
     return 0;
   }
-  return entry.count;
+  return entry.count + entry.reserved;
+}
+
+function reserveAttempt(keys: string[], now: number) {
+  if (keys.some((key) => currentCount(key, now) >= failedAttemptLimit)) return null;
+  const reservations: Array<{ key: string; entry: { count: number; reserved: number; resetAt: number } }> = [];
+  for (const key of keys) {
+    let entry = failedAttempts.get(key);
+    if (!entry || entry.resetAt <= now) {
+      entry = { count: 0, reserved: 1, resetAt: now + rateWindowMilliseconds };
+      failedAttempts.set(key, entry);
+    } else entry.reserved += 1;
+    reservations.push({ key, entry });
+  }
+  let completed = false;
+  const complete = (outcome: "failed" | "succeeded" | "released") => {
+    if (completed) return;
+    completed = true;
+    for (const { key, entry } of reservations) {
+      if (entry.resetAt <= Date.now()) {
+        if (failedAttempts.get(key) === entry) failedAttempts.delete(key);
+        continue;
+      }
+      entry.reserved = Math.max(0, entry.reserved - 1);
+      if (outcome === "failed") entry.count += 1;
+      if (outcome === "succeeded" && key === keys[1]) entry.count = 0;
+      if (entry.count + entry.reserved === 0 && failedAttempts.get(key) === entry) failedAttempts.delete(key);
+    }
+  };
+  return {
+    fail: () => complete("failed"),
+    succeed: () => complete("succeeded"),
+    release: () => complete("released"),
+  };
 }
 
 export async function loginCustomer(db: PrismaClient, input: { email: string; password: string }, ip: string) {
@@ -110,30 +143,30 @@ export async function loginCustomer(db: PrismaClient, input: { email: string; pa
   const email = input.email.trim().toLowerCase();
   const keys = rateKey(ip || "unknown", email);
   const now = Date.now();
-  if (keys.some((key) => currentCount(key, now) >= failedAttemptLimit)) throw new LoginRateLimited();
+  const reservation = reserveAttempt(keys, now);
+  if (!reservation) throw new LoginRateLimited();
 
-  const user = await db.user.findUnique({
-    where: { email },
-    select: { id: true, fullName: true, email: true, passwordHash: true, role: true },
-  });
-  const passwordMatches = await argon2.verify(user?.passwordHash ?? dummyPasswordHash, input.password).catch(() => false);
-  if (!user || user.role !== "CUSTOMER" || !passwordMatches) {
-    for (const key of keys) {
-      const existing = failedAttempts.get(key);
-      if (!existing || existing.resetAt <= now) failedAttempts.set(key, { count: 1, resetAt: now + rateWindowMilliseconds });
-      else existing.count += 1;
-    }
-    throw new InvalidCredentials();
+  try {
+    const user = await db.user.findUnique({
+      where: { email },
+      select: { id: true, fullName: true, email: true, passwordHash: true, role: true },
+    });
+    const passwordMatches = await argon2.verify(user?.passwordHash ?? dummyPasswordHash, input.password).catch(() => false);
+    if (!user || user.role !== "CUSTOMER" || !passwordMatches) throw new InvalidCredentials();
+
+    const token = randomBytes(32).toString("base64url");
+    const expiresAt = new Date(now + customerSessionSeconds * 1000);
+    await db.session.create({ data: { userId: user.id, tokenHash: hashSessionToken(token), expiresAt } });
+    reservation.succeed();
+    return {
+      user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role },
+      token,
+    };
+  } catch (error) {
+    if (error instanceof InvalidCredentials) reservation.fail();
+    else reservation.release();
+    throw error;
   }
-
-  for (const key of keys) failedAttempts.delete(key);
-  const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(now + customerSessionSeconds * 1000);
-  await db.session.create({ data: { userId: user.id, tokenHash: hashSessionToken(token), expiresAt } });
-  return {
-    user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role },
-    token,
-  };
 }
 
 export async function revokeCustomerSession(db: PrismaClient, request: Request) {

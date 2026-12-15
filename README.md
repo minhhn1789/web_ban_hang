@@ -11,7 +11,7 @@ docker compose up --build
 ```
 
 - Mở [Nhà Hoa](http://localhost:5173). Trang gọi [health qua proxy](http://localhost:5173/api/v1/health) mỗi 5 giây và tải [phí giao](http://localhost:5173/api/v1/shipping-zones) qua proxy.
-- [Express](http://localhost:3000/api/v1/health) trả 200 khi truy vấn thành công, 503 nếu PostgreSQL lỗi. [Swagger UI](http://localhost:3000/api/docs/) và [OpenAPI](http://localhost:3000/api/openapi.json) chỉ bật trong development.
+- API và Swagger chỉ đi qua Vite proxy tại [health](http://localhost:5173/api/v1/health), [Swagger UI](http://localhost:5173/api/docs/) và [OpenAPI](http://localhost:5173/api/openapi.json); Express trả 200 khi truy vấn thành công, 503 nếu PostgreSQL lỗi. Cổng backend 3000 không publish ra host. Compose chỉ expose Vite trên loopback; Express tin đúng một proxy hop vì Vite bật `xfwd` và nối địa chỉ socket peer vào cuối `X-Forwarded-For`. Nếu thay topology này, giữ backend ngoài tầm truy cập trực tiếp của caller không tin cậy hoặc cấu hình trust proxy theo ingress thực tế.
 - PostgreSQL chỉ mở trong mạng Compose. Backend đợi DB sẵn sàng rồi chạy `prisma migrate deploy`, `npm run seed:shipping` trước khi phục vụ. Seed tạo các vùng còn thiếu với phí 0 và không ghi đè phí có sẵn.
 - Migration tạo bảng nghiệp vụ đã triển khai, gồm `users` với email chuẩn hóa duy nhất.
 - Sửa mã trong `frontend/src` hoặc `backend/src` để tự tải lại. Khi đổi dependency hoặc migration, chạy lại với `--build`.
@@ -92,6 +92,8 @@ Chưa xác minh Docker Compose hoặc cookie Secure qua HTTPS thật vì môi tr
 ## NH-04 · Đăng nhập và phiên khách
 
 `POST /api/v1/auth/login` nhận email và mật khẩu, chuẩn hóa email, xác minh Argon2id và chỉ cấp phiên cho CUSTOMER. Tài khoản ADMIN nhận cùng lỗi 401 với thông tin đăng nhập sai. Mã phiên 256-bit ngẫu nhiên chỉ gửi trong cookie `NH_SESSION`; PostgreSQL lưu SHA-256 của mã cùng hạn tuyệt đối 7 ngày. Cookie đặt `HttpOnly`, `SameSite=Lax`, `Path=/api/v1`, và `Secure` khi `APP_ORIGIN` hoặc kết nối có HTTPS. `GET /auth/me` đọc người dùng từ phiên DB và luân phiên token CSRF. Đăng nhập và đăng xuất yêu cầu token CSRF cùng Origin của ứng dụng; khi phiên đổi, token CSRF cũng đổi. `POST /auth/logout` thu hồi phiên, hết hạn cookie và cấp token CSRF mới.
+
+Ghi chú cookie: hợp đồng kiến trúc mô tả cookie phiên với `Path=/`; runtime NH-04 giữ `Path=/api/v1`. Đây là sai khác có chủ đích giữa tài liệu chuẩn và hiện thực runtime.
 
 Đích `next` được dùng chỉ khi là URL cùng nguồn có đường dẫn nội bộ. Thử đăng nhập sai trả lỗi tiếng Việt chung; chính sách cho phép 5 lần sai trong cửa sổ 15 phút cho mỗi IP nguồn và mỗi email chuẩn hóa, lần kế tiếp trả 429. Bộ đếm hiện ở bộ nhớ từng tiến trình, nên tự mất khi backend khởi động lại và không được chia sẻ giữa nhiều bản backend; đây là giới hạn của bản MVP.
 
