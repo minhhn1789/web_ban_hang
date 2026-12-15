@@ -85,6 +85,15 @@ export async function logoutCustomer(csrfToken: string) {
   return readJson(response) as Promise<{ success: true; data: { loggedOut: true } }>;
 }
 
+export async function changeCustomerPassword(input: { currentPassword: string; newPassword: string; confirmPassword: string }, csrfToken: string) {
+  const response = await fetch("/api/v1/auth/change-password", {
+    method: "POST", credentials: "same-origin", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify(input),
+  });
+  return readJson(response) as Promise<{ success: true; data: { loggedOut: true } }>;
+}
+
 export async function getCustomerProfile(): Promise<CustomerProfile> {
   const response = await fetch("/api/v1/profile", { credentials: "same-origin", cache: "no-store" });
   const body = await readJson(response) as { data: CustomerProfile };

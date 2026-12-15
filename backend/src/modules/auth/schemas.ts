@@ -24,6 +24,12 @@ export const loginBody = z.strictObject({
   password: z.string({ error: "Vui lòng nhập mật khẩu." }).min(1, "Vui lòng nhập mật khẩu."),
 });
 
+export const changePasswordBody = z.strictObject({
+  currentPassword: z.string({ error: "Vui lòng nhập mật khẩu hiện tại." }).min(1, "Vui lòng nhập mật khẩu hiện tại."),
+  newPassword: z.string({ error: "Vui lòng nhập mật khẩu mới." }).min(10, "Mật khẩu mới phải có ít nhất 10 ký tự."),
+  confirmPassword: z.string({ error: "Vui lòng xác nhận mật khẩu mới." }),
+});
+
 export const loginSuccess = z.strictObject({
   success: z.literal(true),
   data: z.strictObject({ user: publicUser, csrfToken: z.string() }),
