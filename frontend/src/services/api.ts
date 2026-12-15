@@ -113,6 +113,42 @@ export async function updateCustomerProfile(input: ProfileInput, csrfToken: stri
 }
 
 export type AdminAuthState = { user: AuthUser | null; csrfToken: string };
+export type Category = { id: number; code: string; name: string; isVisible: boolean };
+export type PublicCategory = Pick<Category, "id" | "code" | "name">;
+export type CategoryPage = { items: Category[]; page: number; pageSize: number; total: number; totalPages: number };
+
+export async function getPublicCategories(): Promise<PublicCategory[]> {
+  const response = await fetch("/api/v1/categories", { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: PublicCategory[] };
+  return body.data;
+}
+
+export async function getAdminCategories(input: { q?: string; visible?: boolean; page: number }): Promise<CategoryPage> {
+  const params = new URLSearchParams({ page: String(input.page) });
+  if (input.q) params.set("q", input.q);
+  if (input.visible !== undefined) params.set("visible", String(input.visible));
+  const response = await fetch(`/api/v1/admin/categories?${params}`, { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: Category[]; meta: Omit<CategoryPage, "items"> };
+  return { items: body.data, ...body.meta };
+}
+
+export async function createAdminCategory(input: { name: string; isVisible: boolean }, csrfToken: string): Promise<Category> {
+  const response = await fetch("/api/v1/admin/categories", {
+    method: "POST", credentials: "same-origin", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify(input),
+  });
+  const body = await readJson(response) as { data: Category };
+  return body.data;
+}
+
+export async function updateAdminCategory(id: number, input: { name?: string; isVisible?: boolean }, csrfToken: string): Promise<Category> {
+  const response = await fetch(`/api/v1/admin/categories/${id}`, {
+    method: "PATCH", credentials: "same-origin", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify(input),
+  });
+  const body = await readJson(response) as { data: Category };
+  return body.data;
+}
 
 export async function getAdminAuthState(): Promise<AdminAuthState> {
   const [csrfResponse, sessionResponse] = await Promise.all([

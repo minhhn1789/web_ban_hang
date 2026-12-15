@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import swaggerUi from "swagger-ui-express";
 import { authOpenApiPaths, createAuthRouter } from "./modules/auth/router.js";
 import { createProfileRouter, profileOpenApiPaths } from "./modules/profile/router.js";
+import { categoryOpenApiPaths, createCategoryRouter } from "./modules/categories.js";
 import { adminAuthOpenApiPaths, createAdminAuthRouter } from "./modules/auth/admin-router.js";
 import { z } from "zod";
 
@@ -61,6 +62,7 @@ export function createApp(db: PrismaClient) {
   app.use("/api/v1/auth", createAuthRouter(db));
   app.use("/api/v1/profile", createProfileRouter(db));
   app.use("/api/v1/admin/auth", createAdminAuthRouter(db));
+  app.use("/api/v1", createCategoryRouter(db));
   const shippingZonesPath = "/api/v1/shipping-zones";
   app.get(shippingZonesPath, async (_req, res) => {
     res.set("Cache-Control", cacheControl);
@@ -121,6 +123,7 @@ export function createApp(db: PrismaClient) {
         ...authOpenApiPaths(),
         ...profileOpenApiPaths(),
         ...adminAuthOpenApiPaths(),
+        ...categoryOpenApiPaths(),
       },
     };
     app.get("/api/openapi.json", (_req, res) => res.json(spec));
