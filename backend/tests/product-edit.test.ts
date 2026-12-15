@@ -164,5 +164,10 @@ test("OpenAPI mô tả đọc và sửa mẫu hoa có version", async () => {
   expect(response.body.paths["/api/v1/admin/products/{id}"].get).toBeDefined();
   expect(response.body.paths["/api/v1/admin/products/{id}"].patch.requestBody.content).toHaveProperty("multipart/form-data");
   expect(response.body.paths["/api/v1/admin/products/{id}"].patch.responses).toHaveProperty("409");
+  const forbiddenExamples = response.body.paths["/api/v1/admin/products/{id}"].patch.responses["403"].content["application/json"].examples;
+  expect(forbiddenExamples).toMatchObject({
+    forbidden: { value: { error: { code: "FORBIDDEN" } } },
+    csrfInvalid: { value: { error: { code: "CSRF_INVALID" } } },
+  });
   expect(response.body.paths["/api/v1/admin/products/{id}"].patch.requestBody.content["application/json"]).toBeDefined();
 });

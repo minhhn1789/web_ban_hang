@@ -14,23 +14,31 @@ import { apiError, validationFields } from "./auth/schemas.js";
 const cacheControl = "no-store";
 const maxFileSize = 5 * 1024 * 1024;
 const imageDirectory = () => process.env.PRODUCT_IMAGE_DIR || "/app/images";
-const productFields = z.strictObject({
+const productFieldValidators = {
   name: z.string({ error: "Vui lòng nhập tên mẫu hoa." }).trim().min(2, "Tên mẫu phải có ít nhất 2 ký tự.").max(150, "Tên mẫu không được quá 150 ký tự."),
   categoryId: z.coerce.number().int().positive("Vui lòng chọn danh mục."),
   description: z.string({ error: "Vui lòng nhập mô tả mẫu hoa." }).trim().min(1, "Vui lòng nhập mô tả mẫu hoa.").max(5000, "Mô tả không được quá 5.000 ký tự."),
   price: z.coerce.number().int().positive("Giá phải là số nguyên dương.").max(2147483647, "Giá vượt quá giới hạn lưu trữ."),
   stock: z.coerce.number().int().nonnegative("Tồn kho phải là số nguyên không âm.").max(2147483647, "Tồn kho vượt quá giới hạn lưu trữ."),
-  isVisible: z.enum(["true", "false"]).transform((value) => value === "true"),
-  isFeatured: z.enum(["true", "false"]).transform((value) => value === "true"),
+  boolean: z.preprocess((value) => value === true ? "true" : value === false ? "false" : value, z.enum(["true", "false"]).transform((value) => value === "true")),
+};
+const productFields = z.strictObject({
+  name: productFieldValidators.name,
+  categoryId: productFieldValidators.categoryId,
+  description: productFieldValidators.description,
+  price: productFieldValidators.price,
+  stock: productFieldValidators.stock,
+  isVisible: productFieldValidators.boolean,
+  isFeatured: productFieldValidators.boolean,
 });
 const patchValueFields = z.strictObject({
-  name: z.string().trim().min(2, "Tên mẫu phải có ít nhất 2 ký tự.").max(150, "Tên mẫu không được quá 150 ký tự.").optional(),
-  categoryId: z.coerce.number().int().positive("Vui lòng chọn danh mục.").optional(),
-  description: z.string().trim().min(1, "Vui lòng nhập mô tả mẫu hoa.").max(5000, "Mô tả không được quá 5.000 ký tự.").optional(),
-  price: z.coerce.number().int().positive("Giá phải là số nguyên dương.").max(2147483647, "Giá vượt quá giới hạn lưu trữ.").optional(),
-  stock: z.coerce.number().int().nonnegative("Tồn kho phải là số nguyên không âm.").max(2147483647, "Tồn kho vượt quá giới hạn lưu trữ.").optional(),
-  isVisible: z.preprocess((value) => value === true ? "true" : value === false ? "false" : value, z.enum(["true", "false"]).transform((value) => value === "true")).optional(),
-  isFeatured: z.preprocess((value) => value === true ? "true" : value === false ? "false" : value, z.enum(["true", "false"]).transform((value) => value === "true")).optional(),
+  name: productFieldValidators.name.optional(),
+  categoryId: productFieldValidators.categoryId.optional(),
+  description: productFieldValidators.description.optional(),
+  price: productFieldValidators.price.optional(),
+  stock: productFieldValidators.stock.optional(),
+  isVisible: productFieldValidators.boolean.optional(),
+  isFeatured: productFieldValidators.boolean.optional(),
 });
 const productPatch = z.strictObject({
   version: z.coerce.number().int().positive("Phiên bản mẫu không hợp lệ."),
@@ -74,6 +82,16 @@ function formatProduct(item: { id: number; categoryId: number; category: { name:
 function errorPayload(description: string, code: string, message: string) {
   return { description, content: { "application/json": { schema: z.toJSONSchema(apiError), example: { success: false, error: { code, message } } } } };
 }
+const adminForbiddenOrCsrf = {
+  description: "Phiên không có quyền quản trị hoặc CSRF/Origin không hợp lệ",
+  content: { "application/json": {
+    schema: z.toJSONSchema(apiError),
+    examples: {
+      forbidden: { summary: "Phiên không có quyền ADMIN", value: { success: false, error: { code: "FORBIDDEN", message: "Bạn không có quyền truy cập khu vực quản trị." } } },
+      csrfInvalid: { summary: "CSRF hoặc Origin không hợp lệ", value: { success: false, error: { code: "CSRF_INVALID", message: "Yêu cầu không hợp lệ." } } },
+    },
+  } },
+};
 
 export function createProductRouter(db: PrismaClient) {
   const router = express.Router();
@@ -325,7 +343,7 @@ export function productOpenApiPaths() {
         responses: {
           201: { description: "Mẫu hoa đã tạo", content: { "application/json": { schema: z.toJSONSchema(productEnvelope), example } } },
           401: errorPayload("Cần đăng nhập quản trị", "UNAUTHENTICATED", "Vui lòng đăng nhập quản trị để tiếp tục."),
-          403: errorPayload("Không đủ quyền hoặc CSRF sai", "CSRF_INVALID", "Yêu cầu không hợp lệ."),
+          403: adminForbiddenOrCsrf,
           413: errorPayload("Ảnh quá lớn", "IMAGE_TOO_LARGE", "Ảnh không được vượt quá 5 MB."),
           415: errorPayload("Định dạng ảnh không được hỗ trợ", "UNSUPPORTED_MEDIA_TYPE", "Ảnh phải là tệp JPG, PNG hoặc WebP hợp lệ."),
           422: errorPayload("Dữ liệu hoặc ảnh không hợp lệ", "VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin."),
@@ -348,7 +366,7 @@ export function productOpenApiPaths() {
       }, responses: {
         200: { description: "Mẫu hoa đã cập nhật và tăng version", content: { "application/json": { schema: z.toJSONSchema(productEnvelope), example } } },
         401: errorPayload("Cần đăng nhập quản trị", "UNAUTHENTICATED", "Vui lòng đăng nhập quản trị để tiếp tục."),
-        403: errorPayload("Không đủ quyền hoặc CSRF sai", "CSRF_INVALID", "Yêu cầu không hợp lệ."),
+        403: adminForbiddenOrCsrf,
         404: errorPayload("Không tìm thấy mẫu", "NOT_FOUND", "Không tìm thấy mẫu hoa."),
         409: errorPayload("Mẫu đã được cập nhật nơi khác", "STALE_PRODUCT", "Mẫu hoa đã được thay đổi. Vui lòng tải lại biểu mẫu trước khi lưu."),
         413: errorPayload("Ảnh quá lớn", "IMAGE_TOO_LARGE", "Ảnh không được vượt quá 5 MB."),
