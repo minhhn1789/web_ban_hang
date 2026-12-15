@@ -2,12 +2,15 @@ import { createRoot } from "react-dom/client";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
+import { AdminPage } from "./pages/Admin";
 import "./style.css";
 
 const path = window.location.pathname.replace(/\/$/, "") || "/";
-document.title = path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
+const adminPage = path === "/admin/login" || path === "/admin" || path.startsWith("/admin/");
+document.title = path === "/admin/login" ? "Nhà Hoa · Đăng nhập quản trị" : path === "/admin" || path.startsWith("/admin/") ? "Nhà Hoa · Quản trị" : path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
 createRoot(document.getElementById("root")!).render(
-  path === "/register" ? <Register />
+  adminPage ? <AdminPage loginPage={path === "/admin/login"} />
+    : path === "/register" ? <Register />
     : path === "/login" ? <Login />
       : path === "/" ? <Home /> : (
           <main className="grid min-h-svh place-items-center bg-[#f8f5ef] px-5 text-center text-[#253d31]">

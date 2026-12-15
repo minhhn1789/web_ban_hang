@@ -19,7 +19,7 @@ flowchart LR
 ## Xác thực
 
 1. Hai cửa đăng nhập kiểm tra đúng vai trò. Băm Argon2id, giới hạn đăng nhập sai theo IP và tài khoản, lỗi đăng nhập chung. Chính sách MVP cho đăng nhập khách là 5 lần sai mỗi IP và mỗi email đã chuẩn hóa trong 15 phút; lần tiếp theo trả 429. Bộ đếm hiện ở bộ nhớ từng tiến trình, hết hạn sau 15 phút hoặc mất khi tiến trình khởi động lại. Từ chối trường role khi đăng ký.
-2. Tạo mã phiên ngẫu nhiên mới khi đăng nhập, chỉ lưu SHA-256 của mã trong PostgreSQL. Cookie HttpOnly, SameSite=Lax, Path=/, Secure khi HTTPS. Hết hạn tuyệt đối sau 7 ngày với khách hoặc 8 giờ với admin. Đăng xuất hủy phiên và xóa cookie. Đổi mật khẩu xác minh mật khẩu cũ, thu hồi các phiên và yêu cầu đăng nhập lại.
+2. Tạo mã phiên ngẫu nhiên mới khi đăng nhập, chỉ lưu SHA-256 của mã trong PostgreSQL. Cookie HttpOnly, SameSite=Lax, Path=/api/v1, Secure khi HTTPS. Hết hạn tuyệt đối sau 7 ngày với khách hoặc 8 giờ với admin. Đăng xuất hủy phiên và xóa cookie. Đổi mật khẩu xác minh mật khẩu cũ, thu hồi các phiên và yêu cầu đăng nhập lại.
 3. Đề xuất token CSRF ký gắn với phiên hoặc cookie tạm trước đăng nhập. GET /auth/me cấp token kể cả khi chưa đăng nhập. Mọi POST/PATCH dùng X-CSRF-Token và kiểm tra nguồn gửi hợp lệ. Lấy token mới khi đổi phiên. Không lưu token phiên trong localStorage.
 4. Từng API kiểm tra quyền. Truy vấn đơn khách theo cả user_id và id. Chỉ xuất các trường được phép, loại băm, mã phiên, lý do nội bộ khỏi phản hồi khách. Không ghi mật khẩu hoặc dữ liệu giao hàng vào log.
 
@@ -34,7 +34,7 @@ flowchart LR
 
 Cung cấp .env.example gồm POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, DATABASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD, SESSION_SECRET, APP_ORIGIN, TZ, NODE_ENV. Dùng giá trị giả, bỏ .env khỏi Git. Dùng lockfile, ghim phiên bản tương thích. Tách dependency Linux trong container khỏi thư mục nguồn host.
 
-Sau khi điền .env, lệnh mục tiêu tại gốc là `docker compose up --build`. Đợi DB sẵn sàng, áp dụng migration đã lưu, khởi tạo ba vùng phí 0 và một admin nếu chưa tồn tại. Chạy lại giữ nguyên phí đã chỉnh và mật khẩu. Không nâng quyền email khách trùng admin. Dừng khởi tạo và báo lỗi cấu hình rõ ràng nếu có xung đột. Không tự reset dữ liệu.
+Sau khi điền .env, lệnh mục tiêu tại gốc là `docker compose up --build`. Đợi DB sẵn sàng, áp dụng migration đã lưu, khởi tạo ba vùng phí 0 và một admin nếu chưa tồn tại. Chạy lại giữ nguyên phí đã chỉnh và mật khẩu. Không nâng quyền email khách trùng admin. Dừng khởi tạo và báo lỗi cấu hình rõ ràng nếu có xung đột. Không tự reset dữ liệu. Bootstrap admin chuẩn hóa email, chỉ băm mật khẩu khi tạo lần đầu; thay `ADMIN_PASSWORD` không đổi mật khẩu đã lưu.
 
 Chỉ Vite là ingress HTTP từ host vào API trong Compose: cổng 5173 được bind về loopback, cổng backend 3000 không publish ra host, và Vite proxy gửi `/api` đến dịch vụ backend. Express tin đúng một proxy hop vì Vite bật `xfwd` và thêm địa chỉ socket peer ở cuối `X-Forwarded-For`; mọi đường triển khai khác phải giữ backend không thể truy cập trực tiếp từ caller không tin cậy hoặc cấu hình trust proxy theo ingress thực tế.
 

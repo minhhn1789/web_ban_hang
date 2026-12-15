@@ -45,7 +45,7 @@ export function createAuthRouter(db: PrismaClient) {
     let user: z.output<typeof publicUser> | null = null;
     try {
       const session = await findActiveSession(db, req);
-      user = session?.user ?? null;
+      user = session?.user.role === "CUSTOMER" ? session.user : null;
       if (!session && hasSessionCookie(req)) clearSessionCookie(req, res);
     } catch {
       res.set("Cache-Control", cacheControl).status(503).json({

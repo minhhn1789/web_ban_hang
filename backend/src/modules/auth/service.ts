@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
 
 export const customerSessionSeconds = 7 * 24 * 60 * 60;
+export const adminSessionSeconds = 8 * 60 * 60;
 const sessionCookieName = "NH_SESSION";
 const failedAttemptLimit = 5;
 const rateWindowMilliseconds = 15 * 60 * 1000;
@@ -60,9 +61,10 @@ function secureCookie(request: Request) {
   return request.secure || process.env.APP_ORIGIN?.startsWith("https://") === true;
 }
 
-export function setSessionCookie(request: Request, response: Response, token: string) {
+export function setSessionCookie(request: Request, response: Response, token: string, role: "CUSTOMER" | "ADMIN" = "CUSTOMER") {
   const secure = secureCookie(request) ? "; Secure" : "";
-  response.append("Set-Cookie", `${sessionCookieName}=${token}; Path=/api/v1; Max-Age=${customerSessionSeconds}; HttpOnly; SameSite=Lax${secure}`);
+  const maxAge = role === "ADMIN" ? adminSessionSeconds : customerSessionSeconds;
+  response.append("Set-Cookie", `${sessionCookieName}=${token}; Path=/api/v1; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`);
 }
 
 export function clearSessionCookie(request: Request, response: Response) {
@@ -135,7 +137,7 @@ function reserveAttempt(keys: string[], now: number) {
   };
 }
 
-export async function loginCustomer(db: PrismaClient, input: { email: string; password: string }, ip: string) {
+async function loginUser(db: PrismaClient, input: { email: string; password: string }, ip: string, role: "CUSTOMER" | "ADMIN") {
   if (failedAttempts.size > 10_000) {
     const now = Date.now();
     for (const [key, entry] of failedAttempts) if (entry.resetAt <= now) failedAttempts.delete(key);
@@ -152,10 +154,10 @@ export async function loginCustomer(db: PrismaClient, input: { email: string; pa
       select: { id: true, fullName: true, email: true, passwordHash: true, role: true },
     });
     const passwordMatches = await argon2.verify(user?.passwordHash ?? dummyPasswordHash, input.password).catch(() => false);
-    if (!user || user.role !== "CUSTOMER" || !passwordMatches) throw new InvalidCredentials();
+    if (!user || user.role !== role || !passwordMatches) throw new InvalidCredentials();
 
     const token = randomBytes(32).toString("base64url");
-    const expiresAt = new Date(now + customerSessionSeconds * 1000);
+    const expiresAt = new Date(now + (role === "ADMIN" ? adminSessionSeconds : customerSessionSeconds) * 1000);
     await db.session.create({ data: { userId: user.id, tokenHash: hashSessionToken(token), expiresAt } });
     reservation.succeed();
     return {
@@ -169,7 +171,22 @@ export async function loginCustomer(db: PrismaClient, input: { email: string; pa
   }
 }
 
+export function loginCustomer(db: PrismaClient, input: { email: string; password: string }, ip: string) {
+  return loginUser(db, input, ip, "CUSTOMER");
+}
+
+export function loginAdmin(db: PrismaClient, input: { email: string; password: string }, ip: string) {
+  return loginUser(db, input, ip, "ADMIN");
+}
+
 export async function revokeCustomerSession(db: PrismaClient, request: Request) {
   const token = cookieValue(request, sessionCookieName);
   if (token) await db.session.deleteMany({ where: { tokenHash: hashSessionToken(token) } });
+}
+
+export const revokeAdminSession = revokeCustomerSession;
+
+export async function findAdminSession(db: PrismaClient, request: Request) {
+  const session = await findActiveSession(db, request);
+  return session?.user.role === "ADMIN" ? session : null;
 }
