@@ -188,6 +188,33 @@ export async function createAdminProduct(input: {
   return body.data;
 }
 
+export async function getAdminProduct(id: number): Promise<Product> {
+  const response = await fetch(`/api/v1/admin/products/${id}`, { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: Product };
+  return body.data;
+}
+
+export async function updateAdminProduct(id: number, input: {
+  version: number; name?: string; categoryId?: number; description?: string; price?: number; stock?: number;
+  image?: File | null; isVisible?: boolean; isFeatured?: boolean;
+}, csrfToken: string): Promise<Product> {
+  const { image, ...fields } = input;
+  let requestBody: BodyInit;
+  const headers: Record<string, string> = { "X-CSRF-Token": csrfToken };
+  if (image) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(fields)) form.set(key, String(value));
+    form.set("image", image);
+    requestBody = form;
+  } else {
+    headers["Content-Type"] = "application/json";
+    requestBody = JSON.stringify(fields);
+  }
+  const response = await fetch(`/api/v1/admin/products/${id}`, { method: "PATCH", credentials: "same-origin", cache: "no-store", headers, body: requestBody });
+  const responseBody = await readJson(response) as { data: Product };
+  return responseBody.data;
+}
+
 export async function getAdminAuthState(): Promise<AdminAuthState> {
   const [csrfResponse, sessionResponse] = await Promise.all([
     fetch("/api/v1/admin/auth/csrf", { credentials: "same-origin", cache: "no-store" }),

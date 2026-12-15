@@ -77,7 +77,7 @@ Mọi danh sách quản trị phân trang nhận page, trả 10 dòng và meta. 
 | GET /admin/products | ADMIN; q (tên/mã),categoryId,visible,outOfStock,page → tối đa 10 mẫu gồm id,code,imageUrl,categoryId,categoryName,name,description,price,stock,isVisible,isFeatured,version và meta |
 | POST /admin/products | ADMIN + CSRF riêng và Origin cùng nguồn; multipart name,categoryId,description,price,stock,image,isVisible,isFeatured → sản phẩm (201). Một ảnh JPG/JPEG/PNG/WebP tối đa 5 MB, xác thực nội dung và giải mã bằng Sharp, xoay theo EXIF, giữ tỷ lệ trong 1200×1200 và lưu WebP dưới khóa UUID. Mã SP ghép ID không cắt số. |
 | GET /admin/products/:id | → đầy đủ dữ liệu form và version |
-| PATCH /admin/products/:id | version và trường thay đổi, multipart khi thay ảnh → sản phẩm. Version cũ trả 409 STALE_PRODUCT. |
+| PATCH /admin/products/:id | ADMIN + CSRF riêng và Origin cùng nguồn; JSON cho metadata hoặc multipart khi thay ảnh, bắt buộc version cùng ít nhất một trường thay đổi → sản phẩm mới. Chỉ cập nhật khi `id` và `version` hiện tại cùng khớp; tăng version khi thành công. Version cũ trả 409 STALE_PRODUCT và không ghi đè tồn. Giữ ảnh cũ nếu không thay; lỗi xử lý hoặc ghi DB không làm mất ảnh cũ và dọn ảnh mới đã ghi. Sau khi thay thành công chỉ xóa ảnh cũ nếu không còn mẫu nào tham chiếu. |
 | GET /admin/categories | q (tên hoặc mã),visible=true/false,page → 10 mục/trang gồm id,code,name,isVisible và meta. |
 | POST /admin/categories | ADMIN + CSRF riêng và Origin cùng nguồn; name,isVisible? → danh mục (201). Tên được trim, dài 2–100 ký tự; mặc định hiện. |
 | PATCH /admin/categories/:id | ADMIN + CSRF riêng và Origin cùng nguồn; name hoặc isVisible → danh mục. Ẩn chỉ đổi trạng thái nhóm, không đổi trạng thái hiển thị riêng của mẫu. |
