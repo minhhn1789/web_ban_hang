@@ -28,6 +28,8 @@ meta dùng cho danh sách phân trang. page bắt đầu 1. Thứ tự mặc đ�
 | GET /profile | Khách đăng nhập | → id,fullName,email,phone,defaultAddress,defaultZoneId |
 | PATCH /profile | Khách đăng nhập | fullName,phone,defaultAddress,defaultZoneId từng phần → hồ sơ đã lưu |
 
+`GET /profile` và `PATCH /profile` luôn suy ra tài khoản từ phiên; không nhận `userId`, `email` hoặc `role` từ trình duyệt. Email chỉ đọc. Điện thoại khi cập nhật phải gồm 10 chữ số bắt đầu bằng 0. Địa chỉ mặc định dài 5–255 ký tự và phải đi cùng `defaultZoneId` của một vùng FL, LC hoặc TL đang tồn tại; có thể xóa địa chỉ bằng cách gửi cả hai trường là `null`.
+
 ## Danh mục công khai
 
 | Method và path | Query → data |

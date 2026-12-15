@@ -20,6 +20,10 @@ model User {
   email        String   @unique @db.VarChar(254)
   passwordHash String   @map("password_hash")
   role         UserRole @default(CUSTOMER)
+  phone         String?        @db.VarChar(10)
+  defaultAddress String?       @map("default_address") @db.VarChar(255)
+  defaultZoneId Int?           @map("default_zone_id")
+  defaultZone   ShippingZone?  @relation("UserDefaultZone", fields: [defaultZoneId], references: [id], onDelete: Restrict)
   sessions     Session[]
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -46,6 +50,7 @@ model ShippingZone {
   fee       Int      @default(0)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  defaultUsers User[]   @relation("UserDefaultZone")
 
   @@map("shipping_zones")
 }

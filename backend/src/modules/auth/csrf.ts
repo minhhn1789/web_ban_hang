@@ -38,7 +38,7 @@ function setCookie(request: Request, response: Response, token: string, name: st
 }
 
 export function setCsrfCookie(request: Request, response: Response, token: string) {
-  setCookie(request, response, token, cookieName, "/api/v1/auth");
+  setCookie(request, response, token, cookieName, "/api/v1");
 }
 
 export function setAdminCsrfCookie(request: Request, response: Response, token: string) {
