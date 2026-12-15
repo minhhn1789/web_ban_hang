@@ -28,6 +28,17 @@ function errorResponse(description: string, code: string, message: string, statu
   });
 }
 
+function validationError(fields: Record<string, string>) {
+  return {
+    success: false,
+    error: {
+      code: "VALIDATION_ERROR",
+      message: "Vui lòng kiểm tra lại thông tin.",
+      fields,
+    },
+  };
+}
+
 export function createAuthRouter(db: PrismaClient) {
   const router = express.Router();
   router.get("/me", (_req, res) => {
@@ -43,25 +54,11 @@ export function createAuthRouter(db: PrismaClient) {
 
     const parsed = registrationBody.safeParse(req.body);
     if (!parsed.success) {
-      res.status(422).json({
-        success: false,
-        error: {
-          code: "VALIDATION_ERROR",
-          message: "Vui lòng kiểm tra lại thông tin.",
-          fields: validationFields(parsed.error, req.body),
-        },
-      });
+      res.status(422).json(validationError(validationFields(parsed.error, req.body)));
       return;
     }
     if (parsed.data.password !== parsed.data.confirmPassword) {
-      res.status(422).json({
-        success: false,
-        error: {
-          code: "VALIDATION_ERROR",
-          message: "Vui lòng kiểm tra lại thông tin.",
-          fields: { confirmPassword: "Mật khẩu xác nhận không khớp." },
-        },
-      });
+      res.status(422).json(validationError({ confirmPassword: "Mật khẩu xác nhận không khớp." }));
       return;
     }
 

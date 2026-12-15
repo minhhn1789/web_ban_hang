@@ -20,6 +20,21 @@ test("T01: đăng ký thành công chuyển tới đăng nhập và giữ đích
   await expect(page.getByRole("status")).toContainText("Tài khoản của bạn đã được tạo thành công.");
 });
 
+test("mở đăng nhập trực tiếp không báo đăng ký thành công", async ({ page }) => {
+  await page.goto("/login?registered=1");
+  await expect(page.getByRole("status")).toHaveText("Trang đăng nhập đang được hoàn thiện.");
+});
+
+test("đích quay lại chỉ nhận URL cùng nguồn, không nhận dạng backslash hay network path", async ({ page }) => {
+  for (const destination of ["//attacker.example/path", "/\\attacker.example/path", "https://attacker.example/path"]) {
+    await page.goto(`/register?next=${encodeURIComponent(destination)}`);
+    await expect(page.getByRole("link", { name: "Đăng nhập" })).toHaveAttribute("href", "/login");
+  }
+
+  await page.goto(`/register?next=${encodeURIComponent("/checkout")}`);
+  await expect(page.getByRole("link", { name: "Đăng nhập" })).toHaveAttribute("href", "/login?next=%2Fcheckout");
+});
+
 test("T02: hiển thị lỗi ngay cạnh từng trường đăng ký", async ({ page }) => {
   await page.route("**/api/v1/auth/me", async (route) => {
     await route.fulfill({ json: { success: true, data: { user: null, csrfToken: "test-csrf-token" } } });

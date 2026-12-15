@@ -11,8 +11,14 @@ const labels: Record<Fields, string> = {
 
 function loginDestination() {
   const requested = new URLSearchParams(window.location.search).get("next");
-  const next = requested?.startsWith("/") && !requested.startsWith("//") ? requested : undefined;
-  return next ? `/login?next=${encodeURIComponent(next)}` : "/login";
+  const nextUrl = requested?.startsWith("/") && !requested.startsWith("//") && !requested.includes("\\")
+    ? new URL(requested, window.location.origin)
+    : undefined;
+  const next = nextUrl?.origin === window.location.origin ? requested : undefined;
+  const params = new URLSearchParams();
+  if (next) params.set("next", next);
+  const query = params.toString();
+  return query ? `/login?${query}` : "/login";
 }
 
 export function Register() {
@@ -30,6 +36,7 @@ export function Register() {
     setSubmitting(true);
     try {
       await registerCustomer(values);
+      sessionStorage.setItem("nh-registration-success", "1");
       window.location.assign(loginDestination());
     } catch (error) {
       if (error instanceof RequestError && error.apiError.fields) {

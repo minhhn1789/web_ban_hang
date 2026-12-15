@@ -8,6 +8,7 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 const describeWithDatabase = databaseUrl ? describe : describe.skip;
 const db = databaseUrl ? new PrismaClient({ datasourceUrl: databaseUrl }) : undefined;
 const app = db ? createApp(db) : undefined;
+const validationApp = createApp({} as PrismaClient);
 
 beforeAll(() => {
   vi.stubEnv("NODE_ENV", "test");
@@ -142,5 +143,26 @@ describeWithDatabase("đăng ký khách hàng (T01–02)", () => {
       .set("X-CSRF-Token", `${tampered.csrfToken}x`)
       .send(payload(`nh03-${randomUUID()}@example.test`))
       .expect(403);
+  });
+});
+
+describe("xác thực dữ liệu đăng ký qua API", () => {
+  test("mật khẩu xác nhận sai trả envelope 422 chuẩn và chỉ rõ trường lỗi", async () => {
+    const client = request.agent(validationApp);
+    const csrf = await client.get("/api/v1/auth/me").expect(200);
+    const response = await client
+      .post("/api/v1/auth/register")
+      .set("Origin", "http://localhost:5173")
+      .set("X-CSRF-Token", csrf.body.data.csrfToken as string)
+      .send({ ...payload(`nh03-${randomUUID()}@example.test`), confirmPassword: "mật-khẩu-khác" })
+      .expect(422);
+    expect(response.body).toEqual({
+      success: false,
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Vui lòng kiểm tra lại thông tin.",
+        fields: { confirmPassword: "Mật khẩu xác nhận không khớp." },
+      },
+    });
   });
 });
