@@ -74,8 +74,8 @@ Mọi danh sách quản trị phân trang nhận page, trả 10 dòng và meta. 
 | Method và path | Đầu vào → kết quả |
 |---|---|
 | GET /admin/dashboard | → revenue,pendingOrders,productCount,outOfStockCount,recentOrders |
-| GET /admin/products | q (tên/mã),categoryId,visible,outOfStock,page → mẫu có stock,isVisible,version |
-| POST /admin/products | multipart name,categoryId,description,price,stock,image,isVisible,isFeatured → sản phẩm |
+| GET /admin/products | ADMIN; q (tên/mã),categoryId,visible,outOfStock,page → tối đa 10 mẫu gồm id,code,imageUrl,categoryId,categoryName,name,description,price,stock,isVisible,isFeatured,version và meta |
+| POST /admin/products | ADMIN + CSRF riêng và Origin cùng nguồn; multipart name,categoryId,description,price,stock,image,isVisible,isFeatured → sản phẩm (201). Một ảnh JPG/JPEG/PNG/WebP tối đa 5 MB, xác thực nội dung và giải mã bằng Sharp, xoay theo EXIF, giữ tỷ lệ trong 1200×1200 và lưu WebP dưới khóa UUID. Mã SP ghép ID không cắt số. |
 | GET /admin/products/:id | → đầy đủ dữ liệu form và version |
 | PATCH /admin/products/:id | version và trường thay đổi, multipart khi thay ảnh → sản phẩm. Version cũ trả 409 STALE_PRODUCT. |
 | GET /admin/categories | q (tên hoặc mã),visible=true/false,page → 10 mục/trang gồm id,code,name,isVisible và meta. |
@@ -89,6 +89,8 @@ Mọi danh sách quản trị phân trang nhận page, trả 10 dòng và meta. 
 | GET /admin/customers/:id | page → hồ sơ khách và lịch sử đơn phân trang |
 | GET /admin/shipping-zones | → id,code,fee |
 | PATCH /admin/shipping-zones/:id | fee → vùng đã sửa |
+
+Ảnh mẫu đã xử lý được phục vụ tại `GET /images/{imageKey}` với MIME `image/webp`. Máy chủ chỉ trả tệp có khóa đang được tham chiếu từ sản phẩm. Nếu ghi sản phẩm thất bại sau khi ghi ảnh, máy chủ xóa tệp mới.
 
 Trạng thái theo [máy trạng thái](02-DATA.md). expectedStatus phải khớp khi ghi. Sai bước trả 409 INVALID_TRANSITION. internalNote tùy chọn. reason bắt buộc khi admin chuyển CANCELLED, DELIVERY_FAILED hoặc CLOSED_FAILED. CLOSED_FAILED bắt buộc restock kiểu boolean, kể cả false. COMPLETED bắt buộc paidConfirmed=true. Không cho khách đọc ghi chú nội bộ qua bất kỳ API nào.
 

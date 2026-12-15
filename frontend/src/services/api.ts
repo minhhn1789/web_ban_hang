@@ -116,6 +116,12 @@ export type AdminAuthState = { user: AuthUser | null; csrfToken: string };
 export type Category = { id: number; code: string; name: string; isVisible: boolean };
 export type PublicCategory = Pick<Category, "id" | "code" | "name">;
 export type CategoryPage = { items: Category[]; page: number; pageSize: number; total: number; totalPages: number };
+export type Product = {
+  id: number; code: string; categoryId: number; categoryName: string; name: string; description: string;
+  imageKey: string; imageUrl: string; price: number; stock: number; isVisible: boolean;
+  isFeatured: boolean; version: number; createdAt: string; updatedAt: string;
+};
+export type ProductPage = { items: Product[]; page: number; pageSize: number; total: number; totalPages: number };
 
 export async function getPublicCategories(): Promise<PublicCategory[]> {
   const response = await fetch("/api/v1/categories", { credentials: "same-origin", cache: "no-store" });
@@ -147,6 +153,38 @@ export async function updateAdminCategory(id: number, input: { name?: string; is
     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify(input),
   });
   const body = await readJson(response) as { data: Category };
+  return body.data;
+}
+
+export async function getAdminProducts(input: { q?: string; categoryId?: number; visible?: boolean; outOfStock?: boolean; page: number }): Promise<ProductPage> {
+  const params = new URLSearchParams({ page: String(input.page) });
+  if (input.q) params.set("q", input.q);
+  if (input.categoryId !== undefined) params.set("categoryId", String(input.categoryId));
+  if (input.visible !== undefined) params.set("visible", String(input.visible));
+  if (input.outOfStock !== undefined) params.set("outOfStock", String(input.outOfStock));
+  const response = await fetch(`/api/v1/admin/products?${params}`, { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: Product[]; meta: Omit<ProductPage, "items"> };
+  return { items: body.data, ...body.meta };
+}
+
+export async function createAdminProduct(input: {
+  name: string; categoryId: number; description: string; price: number; stock: number;
+  image: File; isVisible: boolean; isFeatured: boolean;
+}, csrfToken: string): Promise<Product> {
+  const form = new FormData();
+  form.set("name", input.name);
+  form.set("categoryId", String(input.categoryId));
+  form.set("description", input.description);
+  form.set("price", String(input.price));
+  form.set("stock", String(input.stock));
+  form.set("isVisible", String(input.isVisible));
+  form.set("isFeatured", String(input.isFeatured));
+  form.set("image", input.image);
+  const response = await fetch("/api/v1/admin/products", {
+    method: "POST", credentials: "same-origin", cache: "no-store",
+    headers: { "X-CSRF-Token": csrfToken }, body: form,
+  });
+  const body = await readJson(response) as { data: Product };
   return body.data;
 }
 

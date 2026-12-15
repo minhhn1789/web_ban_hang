@@ -1,0 +1,139 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import request from "supertest";
+import sharp from "sharp";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { createApp } from "../src/app.js";
+import { bootstrapAdmin } from "../prisma/bootstrap-admin.js";
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const describeWithDatabase = databaseUrl ? describe : describe.skip;
+const db = databaseUrl ? new PrismaClient({ datasourceUrl: databaseUrl }) : undefined;
+const app = db ? createApp(db) : undefined;
+const prefix = "nh09-";
+const password = "hoa-tuoi-2026";
+let imageDirectory = "";
+type AdminClient = ReturnType<typeof request.agent>;
+
+beforeAll(async () => {
+  vi.stubEnv("NODE_ENV", "test");
+  vi.stubEnv("SESSION_SECRET", "nh09-product-test-secret-at-least-32-bytes");
+  vi.stubEnv("APP_ORIGIN", "http://localhost:5173");
+  imageDirectory = await mkdtemp(join(tmpdir(), "nh09-products-"));
+  vi.stubEnv("PRODUCT_IMAGE_DIR", imageDirectory);
+});
+
+afterAll(async () => {
+  if (db) {
+    const products = await db.product.findMany({ where: { name: { startsWith: prefix } }, select: { imageKey: true } });
+    const categories = await db.category.findMany({ where: { name: { startsWith: prefix } }, select: { id: true } });
+    await db.product.deleteMany({ where: { name: { startsWith: prefix } } });
+    await db.category.deleteMany({ where: { id: { in: categories.map(({ id }) => id) } } });
+    const users = await db.user.findMany({ where: { email: { startsWith: prefix } }, select: { id: true } });
+    await db.session.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } });
+    await db.user.deleteMany({ where: { email: { startsWith: prefix } } });
+    await db.$disconnect();
+  }
+  await rm(imageDirectory, { recursive: true, force: true });
+  vi.unstubAllEnvs();
+});
+
+async function adminClient() {
+  const email = `${prefix}${randomUUID()}@example.test`;
+  await bootstrapAdmin(db!, { email, password });
+  const client = request.agent(app!);
+  const csrf = await client.get("/api/v1/admin/auth/csrf").expect(200);
+  const login = await client.post("/api/v1/admin/auth/login").set("Origin", "http://localhost:5173")
+    .set("X-CSRF-Token", csrf.body.data.csrfToken).send({ email, password }).expect(200);
+  return { client, csrfToken: login.body.data.csrfToken as string };
+}
+
+async function png(width = 2400, height = 1200) {
+  return sharp({ create: { width, height, channels: 3, background: { r: 190, g: 65, b: 90 } } }).png().toBuffer();
+}
+
+async function categoryId(name = `${prefix}Hoa khai trương`) {
+  return (await db!.category.create({ data: { name } })).id;
+}
+
+function uploadProduct(client: AdminClient, csrfToken: string, category: number, image: Buffer, fields: Record<string, string> = {}) {
+  const form = client.post("/api/v1/admin/products").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken)
+    .field("name", `${prefix}Bó hồng`)
+    .field("categoryId", String(category))
+    .field("description", "Bó hoa hồng đỏ tươi, gói giấy kraft.")
+    .field("price", "490000")
+    .field("stock", "7")
+    .field("isVisible", "true")
+    .field("isFeatured", "false");
+  for (const [name, value] of Object.entries(fields)) form.field(name, value);
+  return form.attach("image", image, { filename: "hoa.png", contentType: "image/png" });
+}
+
+describeWithDatabase("mẫu hoa NH-09 qua API", () => {
+  test("tạo mẫu, lưu mã SP, lưu ảnh WebP đúng kích thước và hiển thị trong danh sách quản trị", async () => {
+    const { client, csrfToken } = await adminClient();
+    const category = await categoryId();
+    const created = await uploadProduct(client, csrfToken, category, await png()).expect(201);
+    expect(created.body.data).toMatchObject({
+      code: expect.stringMatching(/^SP\d{6,}$/), name: `${prefix}Bó hồng`, categoryId: category,
+      description: "Bó hoa hồng đỏ tươi, gói giấy kraft.", price: 490000, stock: 7,
+      isVisible: true, isFeatured: false,
+    });
+    const fileResponse = await request(app!).get(created.body.data.imageUrl).expect(200);
+    expect(fileResponse.headers["content-type"]).toContain("image/webp");
+    const metadata = await sharp(fileResponse.body).metadata();
+    expect(metadata.format).toBe("webp");
+    expect(metadata.width).toBe(1200);
+    expect(metadata.height).toBe(600);
+
+    const list = await client.get("/api/v1/admin/products?q=SP&page=1").expect(200);
+    expect(list.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ id: created.body.data.id, code: created.body.data.code })]));
+    expect(list.body.meta).toMatchObject({ page: 1, pageSize: 10 });
+  });
+
+  test("từ chối dữ liệu sai, thiếu quyền, nhiều ảnh, ảnh giả và ảnh quá 5 MB", async () => {
+    const { client, csrfToken } = await adminClient();
+    const category = await categoryId();
+    const before = (await readdir(imageDirectory)).sort();
+    await uploadProduct(client, csrfToken, category, await png(), { price: "0" }).expect(422);
+    await request(app!).post("/api/v1/admin/products").expect(401);
+    const customer = await db!.user.create({ data: {
+      fullName: `${prefix}Khách`, email: `${prefix}${randomUUID()}@example.test`, passwordHash: "not-used", role: "CUSTOMER",
+    } });
+    const token = randomBytes(32).toString("base64url");
+    await db!.session.create({ data: {
+      userId: customer.id, tokenHash: createHash("sha256").update(token).digest("hex"), expiresAt: new Date(Date.now() + 60_000),
+    } });
+    await request(app!).post("/api/v1/admin/products").set("Cookie", `NH_SESSION=${token}`).expect(403);
+    const twoImages = client.post("/api/v1/admin/products").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken)
+      .field("name", `${prefix}Hai ảnh`).field("categoryId", String(category)).field("description", "Mô tả đủ dài")
+      .field("price", "1").field("stock", "0").attach("image", await png(10, 10), "one.png").attach("image", await png(10, 10), "two.png");
+    await twoImages.expect(422);
+    await uploadProduct(client, csrfToken, category, Buffer.from("not an image"), { name: `${prefix}Ảnh giả` }).expect(415);
+    await uploadProduct(client, csrfToken, category, Buffer.alloc(5 * 1024 * 1024 + 1), { name: `${prefix}Ảnh lớn` }).expect(413);
+    expect((await readdir(imageDirectory)).sort()).toEqual(before);
+  });
+
+  test("xóa ảnh đã ghi khi PostgreSQL từ chối lưu mẫu", async () => {
+    const { client, csrfToken } = await adminClient();
+    const category = await categoryId();
+    const before = (await readdir(imageDirectory)).sort();
+    await db!.$executeRawUnsafe('ALTER TABLE "products" ADD CONSTRAINT "nh09_force_product_failure" CHECK ("name" NOT LIKE \'nh09-DB-failure%\')');
+    try {
+      await uploadProduct(client, csrfToken, category, await png(80, 40), { name: "nh09-DB-failure cleanup" }).expect(503);
+    } finally {
+      await db!.$executeRawUnsafe('ALTER TABLE "products" DROP CONSTRAINT "nh09_force_product_failure"');
+    }
+    expect((await readdir(imageDirectory)).sort()).toEqual(before);
+  });
+});
+
+test("OpenAPI công bố API danh sách và tạo mẫu multipart", async () => {
+  vi.stubEnv("NODE_ENV", "development");
+  const response = await request(createApp({} as PrismaClient)).get("/api/openapi.json").expect(200);
+  expect(response.body.paths).toHaveProperty("/api/v1/admin/products");
+  expect(response.body.paths["/api/v1/admin/products"].post.requestBody.content).toHaveProperty("multipart/form-data");
+});

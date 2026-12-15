@@ -61,6 +61,27 @@ model Category {
   isVisible Boolean  @default(true) @map("is_visible")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  products  Product[]
 
   @@map("categories")
+}
+
+model Product {
+  id          Int      @id @default(autoincrement())
+  categoryId  Int      @map("category_id")
+  category    Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name        String   @db.VarChar(150)
+  description String   @db.VarChar(5000)
+  imageKey    String   @map("image_key") @db.VarChar(100)
+  price       Int
+  stock       Int      @default(0)
+  isVisible   Boolean  @default(true) @map("is_visible")
+  isFeatured  Boolean  @default(false) @map("is_featured")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([categoryId])
+  @@index([createdAt])
+  @@map("products")
 }
