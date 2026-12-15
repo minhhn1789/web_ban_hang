@@ -5,18 +5,34 @@ import {
 } from "../services/api";
 
 const money = new Intl.NumberFormat("vi-VN");
+const initialParams = new URLSearchParams(window.location.search);
+
+function updateListUrl(filters: { q: string; categoryId: string; visible: string; outOfStock: string; page: number }) {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  if (filters.categoryId) params.set("categoryId", filters.categoryId);
+  if (filters.visible) params.set("visible", filters.visible);
+  if (filters.outOfStock) params.set("outOfStock", filters.outOfStock);
+  if (filters.page > 1) params.set("page", String(filters.page));
+  const query = params.toString();
+  window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+}
 
 export function AdminProducts({ auth, createPage = false }: { auth: AdminAuthState; createPage?: boolean }) {
   const [items, setItems] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => Math.max(1, Number(initialParams.get("page")) || 1));
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState(() => initialParams.get("q") ?? "");
+  const [search, setSearch] = useState(() => initialParams.get("q") ?? "");
+  const [filterCategoryId, setFilterCategoryId] = useState(() => initialParams.get("categoryId") ?? "");
+  const [filterVisible, setFilterVisible] = useState(() => ["true", "false"].includes(initialParams.get("visible") ?? "") ? initialParams.get("visible")! : "");
+  const [filterOutOfStock, setFilterOutOfStock] = useState(() => ["true", "false"].includes(initialParams.get("outOfStock") ?? "") ? initialParams.get("outOfStock")! : "");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [categoryError, setCategoryError] = useState("");
   const [success, setSuccess] = useState(() => new URLSearchParams(window.location.search).get("created") ?? "");
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -28,16 +44,33 @@ export function AdminProducts({ auth, createPage = false }: { auth: AdminAuthSta
   const [isVisible, setVisible] = useState(true);
   const [isFeatured, setFeatured] = useState(false);
 
+  async function loadCategories() {
+    setCategoryError("");
+    try {
+      const first = await getAdminCategories({ page: 1 });
+      const all = [...first.items];
+      for (let current = 2; current <= first.totalPages; current += 1) all.push(...(await getAdminCategories({ page: current })).items);
+      setCategories(all);
+    } catch (cause) {
+      setCategoryError(cause instanceof RequestError ? cause.message : "Không thể tải danh mục.");
+    }
+  }
+
   async function load() {
     setLoading(true); setError("");
     try {
-      const result = await getAdminProducts({ q: search, page });
+      const result = await getAdminProducts({
+        q: search, categoryId: filterCategoryId ? Number(filterCategoryId) : undefined,
+        visible: filterVisible ? filterVisible === "true" : undefined,
+        outOfStock: filterOutOfStock ? filterOutOfStock === "true" : undefined, page,
+      });
       setItems(result.items); setTotal(result.total); setTotalPages(result.totalPages);
     } catch (cause) {
       setError(cause instanceof RequestError ? cause.message : "Không thể tải mẫu hoa. Vui lòng thử lại.");
     } finally { setLoading(false); }
   }
-  useEffect(() => { if (!createPage) void load(); }, [search, page, createPage]);
+  useEffect(() => { if (!createPage) void load(); }, [search, filterCategoryId, filterVisible, filterOutOfStock, page, createPage]);
+  useEffect(() => { if (!createPage) void loadCategories(); }, [createPage]);
   useEffect(() => {
     if (!createPage) return;
     let active = true;
@@ -105,9 +138,29 @@ export function AdminProducts({ auth, createPage = false }: { auth: AdminAuthSta
   return <section>
     <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Quản lý cửa hàng</p><h1 className="my-3 text-4xl">Mẫu hoa</h1><p className="text-sm text-[#55665d]">{total} mẫu trong cửa hàng</p></div><a href="/admin/products/create" className="rounded-xl bg-[#253d31] px-5 py-3 text-sm font-medium text-white">+ Thêm mẫu hoa</a></div>
     {success && <p role="status" className="mt-5 rounded-xl bg-[#e9eee9] p-4 text-sm">Đã tạo mẫu hoa {success}.</p>}
-    <form onSubmit={(e) => { e.preventDefault(); setPage(1); setSearch(query.trim()); }} className="my-6 flex max-w-xl gap-3"><label className="sr-only" htmlFor="product-search">Tìm theo tên hoặc mã mẫu</label><input id="product-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm theo tên hoặc mã mẫu" className="min-w-0 flex-1 rounded-xl border border-[#d8ddd8] bg-white px-4 py-3 text-sm" /><button className="rounded-xl border border-[#d8ddd8] bg-white px-4 py-3 text-sm">Tìm</button></form>
+    <form onSubmit={(e) => {
+      e.preventDefault();
+      const nextSearch = query.trim();
+      setPage(1); setSearch(nextSearch);
+      updateListUrl({ q: nextSearch, categoryId: filterCategoryId, visible: filterVisible, outOfStock: filterOutOfStock, page: 1 });
+    }} className="my-6 grid gap-3 rounded-2xl bg-white p-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="flex gap-2 sm:col-span-2 xl:col-span-4"><label className="sr-only" htmlFor="product-search">Tìm theo tên hoặc mã mẫu</label><input id="product-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm theo tên hoặc mã mẫu" className="min-w-0 flex-1 rounded-xl border border-[#d8ddd8] bg-white px-4 py-3 text-sm" /><button className="rounded-xl border border-[#d8ddd8] bg-white px-4 py-3 text-sm">Tìm</button></div>
+      <div><label className="mb-1 block text-xs font-medium text-[#55665d]" htmlFor="product-category-filter">Danh mục</label><select id="product-category-filter" value={filterCategoryId} onChange={(e) => {
+        const next = e.target.value; setFilterCategoryId(next); setPage(1);
+        updateListUrl({ q: search, categoryId: next, visible: filterVisible, outOfStock: filterOutOfStock, page: 1 });
+      }} className="w-full rounded-xl border border-[#d8ddd8] bg-white px-3 py-3 text-sm"><option value="">Tất cả danh mục</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}{item.isVisible ? "" : " (đang ẩn)"}</option>)}</select></div>
+      <div><label className="mb-1 block text-xs font-medium text-[#55665d]" htmlFor="product-visibility-filter">Trạng thái hiển thị</label><select id="product-visibility-filter" value={filterVisible} onChange={(e) => {
+        const next = e.target.value; setFilterVisible(next); setPage(1);
+        updateListUrl({ q: search, categoryId: filterCategoryId, visible: next, outOfStock: filterOutOfStock, page: 1 });
+      }} className="w-full rounded-xl border border-[#d8ddd8] bg-white px-3 py-3 text-sm"><option value="">Tất cả trạng thái</option><option value="true">Đang hiển thị</option><option value="false">Đang ẩn</option></select></div>
+      <div><label className="mb-1 block text-xs font-medium text-[#55665d]" htmlFor="product-stock-filter">Tình trạng tồn kho</label><select id="product-stock-filter" value={filterOutOfStock} onChange={(e) => {
+        const next = e.target.value; setFilterOutOfStock(next); setPage(1);
+        updateListUrl({ q: search, categoryId: filterCategoryId, visible: filterVisible, outOfStock: next, page: 1 });
+      }} className="w-full rounded-xl border border-[#d8ddd8] bg-white px-3 py-3 text-sm"><option value="">Tất cả tồn kho</option><option value="true">Hết hàng</option><option value="false">Còn hàng</option></select></div>
+      {categoryError && <p role="alert" className="text-sm text-[#a25360] sm:col-span-2 xl:col-span-4">{categoryError}<button type="button" className="ml-2 underline" onClick={() => void loadCategories()}>Thử tải lại danh mục</button></p>}
+    </form>
     {error && <div role="alert" className="rounded-xl bg-white p-5 text-sm text-[#a25360]">{error}<button className="ml-3 underline" onClick={() => void load()}>Thử lại</button></div>}
     {loading ? <p role="status" className="py-10 text-sm">Đang tải mẫu hoa…</p> : !error && items.length === 0 ? <div className="rounded-2xl bg-white p-10 text-center text-sm text-[#55665d]">Chưa có mẫu hoa phù hợp.</div> : !error && <div className="overflow-x-auto rounded-2xl bg-white"><table className="w-full min-w-[680px] text-left text-sm"><thead className="border-b border-[#e7e8e2] text-xs uppercase tracking-wide text-[#69786f]"><tr><th className="p-4">Mẫu hoa</th><th className="p-4">Danh mục</th><th className="p-4">Giá</th><th className="p-4">Tồn</th><th className="p-4">Trạng thái</th></tr></thead><tbody>{items.map((item) => <tr key={item.id} className="border-b border-[#f0f0eb] last:border-0"><td className="p-4"><div className="flex items-center gap-3"><img src={item.imageUrl} alt="" className="h-14 w-14 rounded-lg object-cover" /><div><p className="font-medium">{item.name}</p><p className="mt-1 text-xs text-[#69786f]">{item.code}</p></div></div></td><td className="p-4">{item.categoryName}</td><td className="p-4">{money.format(item.price)} ₫</td><td className="p-4">{item.stock}</td><td className="p-4"><span>{item.isVisible ? "Đang hiển thị" : "Đang ẩn"}</span>{item.isFeatured && <span className="ml-2 rounded-full bg-[#f5e5e4] px-2 py-1 text-xs">Nổi bật</span>}</td></tr>)}</tbody></table></div>}
-    {!loading && totalPages > 1 && <nav aria-label="Phân trang mẫu hoa" className="mt-5 flex items-center justify-end gap-3 text-sm"><button disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Trước</button><span>Trang {page} / {totalPages}</span><button disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Sau</button></nav>}
+    {!loading && totalPages > 1 && <nav aria-label="Phân trang mẫu hoa" className="mt-5 flex items-center justify-end gap-3 text-sm"><button disabled={page <= 1} onClick={() => { const next = page - 1; setPage(next); updateListUrl({ q: search, categoryId: filterCategoryId, visible: filterVisible, outOfStock: filterOutOfStock, page: next }); }} className="rounded-lg border px-3 py-2 disabled:opacity-40">Trước</button><span>Trang {page} / {totalPages}</span><button disabled={page >= totalPages} onClick={() => { const next = page + 1; setPage(next); updateListUrl({ q: search, categoryId: filterCategoryId, visible: filterVisible, outOfStock: filterOutOfStock, page: next }); }} className="rounded-lg border px-3 py-2 disabled:opacity-40">Sau</button></nav>}
   </section>;
 }

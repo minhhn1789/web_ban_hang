@@ -156,9 +156,12 @@ export async function updateAdminCategory(id: number, input: { name?: string; is
   return body.data;
 }
 
-export async function getAdminProducts(input: { q?: string; page: number }): Promise<ProductPage> {
+export async function getAdminProducts(input: { q?: string; categoryId?: number; visible?: boolean; outOfStock?: boolean; page: number }): Promise<ProductPage> {
   const params = new URLSearchParams({ page: String(input.page) });
   if (input.q) params.set("q", input.q);
+  if (input.categoryId !== undefined) params.set("categoryId", String(input.categoryId));
+  if (input.visible !== undefined) params.set("visible", String(input.visible));
+  if (input.outOfStock !== undefined) params.set("outOfStock", String(input.outOfStock));
   const response = await fetch(`/api/v1/admin/products?${params}`, { credentials: "same-origin", cache: "no-store" });
   const body = await readJson(response) as { data: Product[]; meta: Omit<ProductPage, "items"> };
   return { items: body.data, ...body.meta };
