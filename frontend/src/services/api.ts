@@ -78,10 +78,11 @@ export async function getAdminAuthState(): Promise<AdminAuthState> {
     fetch("/api/v1/admin/auth/csrf", { credentials: "same-origin", cache: "no-store" }),
     fetch("/api/v1/admin/auth/me", { credentials: "same-origin", cache: "no-store" }),
   ]);
-  const [csrfBody, sessionBody] = await Promise.all([
-    readJson(csrfResponse) as Promise<{ data: { csrfToken: string } }>,
-    readJson(sessionResponse) as Promise<{ data: { user: AuthUser | null } }>,
-  ]);
+  const csrfBody = await readJson(csrfResponse) as { data: { csrfToken: string } };
+  if (sessionResponse.status === 401 || sessionResponse.status === 403) {
+    return { user: null, csrfToken: csrfBody.data.csrfToken };
+  }
+  const sessionBody = await readJson(sessionResponse) as { data: { user: AuthUser } };
   return { user: sessionBody.data.user, csrfToken: csrfBody.data.csrfToken };
 }
 

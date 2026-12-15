@@ -73,23 +73,29 @@ Bootstrap gọi `npm run seed:admin` sau migration mỗi lần backend khởi đ
 Kiểm thử NH-05 dùng PostgreSQL và Chromium riêng, không reset DB dùng chung:
 
 ```powershell
-$env:DATABASE_URL = "postgresql://postgres@127.0.0.1:54452/nh05_isolated"
+$npmCli = Join-Path $env:TEMP 'nh-runtime-1215\package\bin\npm-cli.js'
+$env:DATABASE_URL = "postgresql://postgres@127.0.0.1:54450/nh05_reviewfix"
 $env:TEST_DATABASE_URL = $env:DATABASE_URL
 cd backend
-npm run generate
-npm run migrate
-npm test -- tests/admin-auth.test.ts
-npm run typecheck
-npm run build
+node $npmCli run generate
+node $npmCli run migrate
+node $npmCli run seed:shipping
+node $npmCli test
+node $npmCli run typecheck
+node $npmCli run build
 cd ../frontend
-npm run typecheck
-npm run build
+node $npmCli run typecheck
+node $npmCli run build
 $env:BASE_URL = "http://127.0.0.1:5174"
 $env:CHROMIUM_PATH = "$env:LOCALAPPDATA\ms-playwright\chromium-1200\chrome-win64\chrome.exe"
-npm test -- tests/admin-login.spec.ts
+node $npmCli test
 ```
 
-T20 bootstrap checks: run `npm run seed:admin` twice with the same test database, change `ADMIN_PASSWORD`, and confirm the existing hash stays valid; using a CUSTOMER email must exit nonzero and leave its role CUSTOMER. Docker Engine absence prevents the full Compose recreate/volume check.
+### Kết quả đã chạy cho NH-05
+
+Ngày 15-12-2026, dùng Node 24.24.0, PostgreSQL 17.7 trên cluster thử nghiệm ở cổng 54450 với DB mới `nh05_reviewfix`, và Chromium 1200. Đã tạo Prisma client, áp dụng đủ bốn migration và seed ba vùng giao trên DB này. Backend đạt 30/30 test; Playwright đạt 15/15 test. Typecheck và build của cả backend lẫn frontend đều đạt. Kiểm thử API NH-05 bao gồm đăng nhập và cookie admin, trạng thái `/admin/auth/me` (401 khi chưa đăng nhập, 403 với CUSTOMER, 200 với ADMIN), CSRF/logout, bootstrap lặp lại và khách cũ có email viết hoa bị unique index phân biệt thường/hoa.
+
+Không dùng hoặc thay đổi DB `nh04_preview`; các kiểm thử NH-05 chỉ dùng `nh05_reviewfix`. Máy không có Docker Engine nên Docker Compose, `docker compose up --build` và T20 chưa được xác minh. T20 còn gồm chạy `seed:admin` như CLI nhiều lần với đổi `ADMIN_PASSWORD`; ca test hiện chạy trực tiếp logic bootstrap, chưa chạy quy trình container.
 
 
 ## NH-03 · Đăng ký khách hàng

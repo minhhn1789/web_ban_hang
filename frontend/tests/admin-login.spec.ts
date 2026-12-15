@@ -8,7 +8,8 @@ test("NH-05: admin đăng nhập qua CSRF riêng và vào shell quản trị", a
     await route.fulfill({ json: { success: true, data: { csrfToken: "admin-csrf" } } });
   });
   await page.route("**/api/v1/admin/auth/me", async (route) => {
-    await route.fulfill({ json: { success: true, data: { user: signedIn ? admin : null } } });
+    if (signedIn) await route.fulfill({ json: { success: true, data: { user: admin } } });
+    else await route.fulfill({ status: 401, json: { success: false, error: { code: "UNAUTHENTICATED", message: "Vui lòng đăng nhập quản trị để tiếp tục." } } });
   });
   await page.route("**/api/v1/admin/auth/login", async (route) => {
     expect(route.request().headers()["x-csrf-token"]).toBe("admin-csrf");
@@ -31,7 +32,7 @@ test("NH-05: khách không được vào trang quản trị và sai vai trò hi�
     await route.fulfill({ json: { success: true, data: { csrfToken: "admin-csrf" } } });
   });
   await page.route("**/api/v1/admin/auth/me", async (route) => {
-    await route.fulfill({ json: { success: true, data: { user: null } } });
+    await route.fulfill({ status: 403, json: { success: false, error: { code: "FORBIDDEN", message: "Bạn không có quyền truy cập khu vực quản trị." } } });
   });
   await page.goto("/admin");
   await expect(page).toHaveURL("/admin/login");
@@ -53,7 +54,8 @@ test("NH-05: menu admin thu gọn và logout gọi endpoint quản trị", async
     await route.fulfill({ json: { success: true, data: { csrfToken: "admin-csrf" } } });
   });
   await page.route("**/api/v1/admin/auth/me", async (route) => {
-    await route.fulfill({ json: { success: true, data: { user: signedIn ? admin : null } } });
+    if (signedIn) await route.fulfill({ json: { success: true, data: { user: admin } } });
+    else await route.fulfill({ status: 401, json: { success: false, error: { code: "UNAUTHENTICATED", message: "Vui lòng đăng nhập quản trị để tiếp tục." } } });
   });
   await page.route("**/api/v1/admin/auth/logout", async (route) => {
     expect(route.request().headers()["x-csrf-token"]).toBe("admin-csrf");

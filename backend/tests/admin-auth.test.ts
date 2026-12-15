@@ -66,8 +66,8 @@ describeWithDatabase("auth quản trị NH-05", () => {
     const current = await client.get("/api/v1/admin/auth/me").expect(200);
     expect(current.body.data.user.role).toBe("ADMIN");
     await db!.session.updateMany({ where: { userId: admin.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
-    const expired = await client.get("/api/v1/admin/auth/me").expect(200);
-    expect(expired.body.data.user).toBeNull();
+    const expired = await client.get("/api/v1/admin/auth/me").expect(401);
+    expect(expired.body.error.code).toBe("UNAUTHENTICATED");
   });
 
   test("khách và thông tin sai cùng nhận lỗi chung, thiếu CSRF bị chặn", async () => {
@@ -82,7 +82,8 @@ describeWithDatabase("auth quản trị NH-05", () => {
     const customerCsrf = await customerClient.get("/api/v1/auth/me").expect(200);
     await customerClient.post("/api/v1/auth/login").set("Origin", "http://localhost:5173")
       .set("X-CSRF-Token", customerCsrf.body.data.csrfToken).send({ email: customer.email, password }).expect(200);
-    expect((await customerClient.get("/api/v1/admin/auth/me").expect(200)).body.data.user).toBeNull();
+    const customerMe = await customerClient.get("/api/v1/admin/auth/me").expect(403);
+    expect(customerMe.body.error.code).toBe("FORBIDDEN");
     expect((await customerClient.get("/api/v1/auth/me").expect(200)).body.data.user.role).toBe("CUSTOMER");
   });
 
@@ -112,6 +113,12 @@ describeWithDatabase("auth quản trị NH-05", () => {
     await db!.user.create({ data: { fullName: "Khách", email: customerEmail, role: "CUSTOMER", passwordHash: previousHash } });
     await expect(bootstrapAdmin(db!, { email: customerEmail, password })).rejects.toThrow(/đang thuộc khách hàng/i);
     expect((await db!.user.findUniqueOrThrow({ where: { email: customerEmail } })).role).toBe("CUSTOMER");
+
+    const legacyEmail = `${prefix}${randomUUID().toUpperCase()}@EXAMPLE.TEST`;
+    await db!.user.create({ data: { fullName: "Khách cũ", email: legacyEmail, role: "CUSTOMER", passwordHash: previousHash } });
+    await expect(bootstrapAdmin(db!, { email: legacyEmail.toLowerCase(), password }))
+      .rejects.toThrow(/không thể khởi tạo admin: email .* đang thuộc khách hàng/i);
+    expect((await db!.user.findFirstOrThrow({ where: { email: { equals: legacyEmail, mode: "insensitive" } } })).role).toBe("CUSTOMER");
   });
 });
 
@@ -122,4 +129,9 @@ test("OpenAPI mô tả cửa đăng nhập quản trị và CSRF riêng", async 
     expect.objectContaining({ name: "NH_ADMIN_CSRF" }), expect.objectContaining({ name: "X-CSRF-Token" }),
     expect.objectContaining({ name: "Origin" }),
   ]));
+  expect(response.body.paths["/api/v1/admin/auth/csrf"].get.responses[200].headers["Set-Cookie"].description).toContain("/api/v1/admin/auth");
+  expect(response.body.paths["/api/v1/admin/auth/me"].get.responses).toHaveProperty("401");
+  expect(response.body.paths["/api/v1/admin/auth/me"].get.responses).toHaveProperty("403");
+  expect(response.body.paths["/api/v1/admin/auth/login"].post.responses[200].headers["Set-Cookie"].description).toContain("/api/v1");
+  expect(response.body.paths["/api/v1/admin/auth/logout"].post.responses[200].headers["Set-Cookie"].description).toContain("Max-Age=0");
 });

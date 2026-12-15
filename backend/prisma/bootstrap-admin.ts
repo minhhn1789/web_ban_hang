@@ -33,7 +33,7 @@ export async function bootstrapAdmin(db: PrismaClient, input: { email: string; p
     return admin;
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      const concurrent = await db.user.findUnique({ where: { email } });
+      const concurrent = await db.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
       if (concurrent?.role === "ADMIN") return concurrent;
       if (concurrent) throw new AdminEmailOwnedByCustomer(`Không thể khởi tạo admin: email ${email} đang thuộc khách hàng.`);
     }
