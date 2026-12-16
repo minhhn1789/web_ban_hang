@@ -29,6 +29,12 @@ export function Login() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (!mergeSucceeded) return;
+    const timeout = window.setTimeout(() => window.location.assign(destination), 1200);
+    return () => window.clearTimeout(timeout);
+  }, [destination, mergeSucceeded]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");

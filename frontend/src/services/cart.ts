@@ -115,6 +115,13 @@ function resumePendingMerge(key: string) {
     if (remainingCart.length === 0) window.localStorage.removeItem(GUEST_KEY);
     else window.localStorage.setItem(GUEST_KEY, JSON.stringify(remainingCart));
   } else if (currentUser === transaction.previousUserRaw) {
+    if (currentGuest === null) {
+      // The source key disappeared before the destination write. Its snapshot is
+      // still in the journal, so finish that saved transaction without recursion.
+      window.localStorage.setItem(userKey, transaction.userRaw);
+      window.localStorage.removeItem(key);
+      return;
+    }
     // The destination write never completed; include the guest cart's latest
     // contents in a replacement journal before retrying the transfer.
     const guest = parseCart(currentGuest);
@@ -138,6 +145,15 @@ function resumePendingMerge(key: string) {
 function prepareStorage(userId: number | null) {
   migrateLegacyCarts();
   if (userId !== null) resumePendingMerge(pendingMergeKey(String(userId)));
+}
+
+function resumeAllPendingMerges() {
+  const keys: string[] = [];
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index);
+    if (key?.startsWith(PENDING_MERGE_PREFIX)) keys.push(key);
+  }
+  for (const key of keys) resumePendingMerge(key);
 }
 
 function readPersistedCart(userId: number | null) {
@@ -193,7 +209,8 @@ export function addToCart(userId: number | null, productId: number, quantity: nu
 
 export function mergeGuestCartIntoUser(userId: number) {
   try {
-    prepareStorage(userId);
+    migrateLegacyCarts();
+    resumeAllPendingMerges();
     const guestKey = cartKey(null);
     const userKey = cartKey(userId);
     const guestRaw = window.localStorage.getItem(guestKey);
