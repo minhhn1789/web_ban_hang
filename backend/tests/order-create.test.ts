@@ -71,7 +71,7 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     const multi = body(products, zone.id, zone.fee);
     await submit(a.client, a.csrf, randomUUID(), multi).expect(409);
     expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(2);
-    expect(await db!.order.count({ where: { items: { some: { productId: { in: products.map(({ id }) => id) } } } })).toBe(0);
+    expect(await db!.order.count({ where: { items: { some: { productId: { in: products.map(({ id }) => id) } } } } })).toBe(0);
   });
 
   test("cạnh tranh bó cuối: chỉ một khách thành công", async () => {

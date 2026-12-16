@@ -31,6 +31,17 @@ const orderResult = z.strictObject({
   history: z.array(z.object({ status: z.string(), createdAt: z.string().datetime() })),
 });
 const orderSuccess = z.strictObject({ success: z.literal(true), data: orderResult });
+const orderExample = {
+  success: true,
+  data: {
+    id: 1, code: "DH000001", status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z", deliveryDate: "2026-12-20",
+    buyerName: "Nguyễn An", buyerPhone: "0900000000", recipientName: "Nguyễn An", recipientPhone: "0900000000",
+    address: "Địa chỉ giao mẫu", zoneCode: "LC", cardMessage: null, shopNote: null, paymentMethod: "COD",
+    subtotal: 980000, shippingFee: 30000, total: 1010000,
+    lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", unitPrice: 490000, quantity: 2, lineTotal: 980000 }],
+    history: [{ status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z" }],
+  },
+};
 const apiErrorSchema = apiError;
 const priceChangedError = z.strictObject({ success: z.literal(false), error: z.strictObject({ code: z.literal("PRICE_CHANGED"), message: z.string(), current: previewResponse.shape.data.nullable() }) });
 const createBody = z.strictObject({
@@ -246,8 +257,8 @@ export function ordersOpenApiPaths() {
       ],
       requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(createBody), example: { items: [{ productId: 1, quantity: 2, expectedUnitPrice: 490000 }], zoneId: 1, expectedShippingFee: 30000, expectedTotal: 1010000, recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "Địa chỉ giao mẫu", deliveryDate: "2026-12-20", cardMessage: "Chúc mừng sinh nhật!", shopNote: "", paymentMethod: "COD" } } } },
       responses: {
-        201: response("Đơn đã được tạo, trừ tồn và ghi lịch sử", orderSuccess, { success: true, data: { id: 1, code: "DH000001", status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z", deliveryDate: "2026-12-20", buyerName: "Nguyễn An", buyerPhone: "0900000000", recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "Địa chỉ giao mẫu", zoneCode: "LC", cardMessage: null, shopNote: null, paymentMethod: "COD", subtotal: 980000, shippingFee: 30000, total: 1010000, lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", unitPrice: 490000, quantity: 2, lineTotal: 980000 }], history: [{ status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z" }] } }),
-        200: response("Trả lại chi tiết đơn đã tạo cho cùng khách và nội dung", orderSuccess, { success: true, data: { id: 1, code: "DH000001", status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z", deliveryDate: "2026-12-20", buyerName: "Nguyễn An", buyerPhone: "0900000000", recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "Địa chỉ giao mẫu", zoneCode: "LC", cardMessage: null, shopNote: null, paymentMethod: "COD", subtotal: 980000, shippingFee: 30000, total: 1010000, lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", unitPrice: 490000, quantity: 2, lineTotal: 980000 }], history: [{ status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z" }] }),
+        201: response("Đơn đã được tạo, trừ tồn và ghi lịch sử", orderSuccess, orderExample),
+        200: response("Trả lại chi tiết đơn đã tạo cho cùng khách và nội dung", orderSuccess, orderExample),
         401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để đặt hàng.")),
         409: responseExamples("Tồn kho, giá hoặc khóa bị xung đột", z.union([apiErrorSchema, priceChangedError]), {
           outOfStock: { summary: "Tồn không đủ", value: error("OUT_OF_STOCK", "Sản phẩm không đủ số lượng.") },
@@ -261,7 +272,7 @@ export function ordersOpenApiPaths() {
     "/api/v1/orders/{id}": { get: {
       summary: "Đọc chi tiết đơn của khách hiện tại",
       parameters: [{ in: "path", name: "id", required: true, schema: { type: "integer", minimum: 1 } }],
-      responses: { 200: response("Chi tiết đơn và thông tin COD", orderSuccess, { success: true, data: { id: 1, code: "DH000001", status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z", deliveryDate: "2026-12-20", buyerName: "Nguyễn An", buyerPhone: "0900000000", recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "Địa chỉ giao mẫu", zoneCode: "LC", cardMessage: null, shopNote: null, paymentMethod: "COD", subtotal: 980000, shippingFee: 30000, total: 1010000, lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", unitPrice: 490000, quantity: 2, lineTotal: 980000 }], history: [{ status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z" }] } }), 401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để xem đơn hàng.")), 404: response("Không tìm thấy đơn của khách hiện tại", apiErrorSchema, error("NOT_FOUND", "Không tìm thấy đơn hàng.")) },
+      responses: { 200: response("Chi tiết đơn và thông tin COD", orderSuccess, orderExample), 401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để xem đơn hàng.")), 404: response("Không tìm thấy đơn của khách hiện tại", apiErrorSchema, error("NOT_FOUND", "Không tìm thấy đơn hàng.")) },
     } },
     "/api/v1/orders/preview": { post: {
     summary: "Tính trước đơn COD mà không tạo đơn hoặc trừ tồn",
