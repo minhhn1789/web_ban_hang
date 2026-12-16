@@ -93,7 +93,7 @@ export function Login() {
         {loading ? <p role="status" className="text-sm text-[#55665d]">Đang kiểm tra phiên đăng nhập…</p> : auth?.user ? (
           <div>
             <p className="text-sm">Xin chào, {auth.user.fullName}</p>
-            {mergeSucceeded && <p role="status" className="mt-3 text-sm text-[#31764e]">Đăng nhập thành công. Giỏ hàng của bạn đã được cập nhật.</p>}
+            {mergeSucceeded && <p role="status" className="mt-3 text-sm text-[#31764e]">Đăng nhập thành công. Bạn có thể tiếp tục mua sắm.</p>}
             <div className="mt-6 flex flex-wrap items-center gap-4">
               <a className="rounded-xl bg-[#253d31] px-5 py-3 text-sm font-medium text-white" href={destination}>Tiếp tục</a>
               {mergeFailed && <button type="button" onClick={retryCartMerge} className="text-sm underline">Thử gộp giỏ hàng lại</button>}
