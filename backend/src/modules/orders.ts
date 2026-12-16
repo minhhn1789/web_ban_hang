@@ -32,6 +32,7 @@ const orderResult = z.strictObject({
 });
 const orderSuccess = z.strictObject({ success: z.literal(true), data: orderResult });
 const apiErrorSchema = apiError;
+const priceChangedError = z.strictObject({ success: z.literal(false), error: z.strictObject({ code: z.literal("PRICE_CHANGED"), message: z.string(), current: previewResponse.shape.data.nullable() }) });
 const createBody = z.strictObject({
   items: z.array(z.strictObject({ productId: z.number().int().positive(), quantity: z.number().int().positive(), expectedUnitPrice: z.number().int().positive() })).min(1).max(100),
   zoneId: z.number().int().positive(), expectedShippingFee: z.number().int().nonnegative(), expectedTotal: z.number().int().nonnegative(),
@@ -190,6 +191,8 @@ export function createOrdersRouter(db: PrismaClient) {
       res.status(201).json({ success: true, data: await orderDetail(db, result.id, session.user.id) });
     } catch (cause) {
       const code = cause instanceof Error ? cause.message : "";
+      const existing = await db.order.findUnique({ where: { userId_idempotencyKey: { userId: session.user.id, idempotencyKey: key } } }).catch(() => null);
+      if (existing) { if (existing.requestHash === requestHash) { res.status(200).json({ success: true, data: await orderDetail(db, existing.id, session.user.id) }); return; } res.status(409).json(error("IDEMPOTENCY_CONFLICT", "Mã xác nhận này đã được dùng cho nội dung đơn khác.")); return; }
       if (code === "OUT_OF_STOCK") { res.status(409).json(error(code, "Sản phẩm không đủ số lượng.")); return; }
       if (code === "PRODUCT_UNAVAILABLE") { res.status(409).json(error(code, "Một hoặc nhiều mẫu hoa không còn được bán.")); return; }
       if (code === "PRICE_CHANGED") {
@@ -208,8 +211,6 @@ export function createOrdersRouter(db: PrismaClient) {
       }
       if (code === "BUYER_PHONE_REQUIRED") { res.status(422).json(error("VALIDATION_ERROR", "Vui lòng bổ sung số điện thoại người đặt.")); return; }
       if (code === "ZONE_INVALID") { res.status(422).json(error("VALIDATION_ERROR", "Vui lòng chọn vùng giao hợp lệ.")); return; }
-      const existing = await db.order.findUnique({ where: { userId_idempotencyKey: { userId: session.user.id, idempotencyKey: key } } }).catch(() => null);
-      if (existing) { if (existing.requestHash === requestHash) { res.status(200).json({ success: true, data: await orderDetail(db, existing.id, session.user.id) }); return; } res.status(409).json(error("IDEMPOTENCY_CONFLICT", "Mã xác nhận này đã được dùng cho nội dung đơn khác.")); return; }
       if (hasPrismaCode(cause, "P2034")) { res.status(409).json(error("ORDER_CONFLICT", "Đơn hàng vừa có thay đổi đồng thời. Vui lòng thử lại.")); return; }
       res.status(503).json(error("DATABASE_UNAVAILABLE", "Chưa thể xác nhận đơn hàng lúc này. Giỏ hàng được giữ lại để bạn thử lại."));
     }
@@ -248,9 +249,10 @@ export function ordersOpenApiPaths() {
         201: response("Đơn đã được tạo, trừ tồn và ghi lịch sử", orderSuccess, { success: true, data: { id: 1, code: "DH000001", status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z", deliveryDate: "2026-12-20", buyerName: "Nguyễn An", buyerPhone: "0900000000", recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "Địa chỉ giao mẫu", zoneCode: "LC", cardMessage: null, shopNote: null, paymentMethod: "COD", subtotal: 980000, shippingFee: 30000, total: 1010000, lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", unitPrice: 490000, quantity: 2, lineTotal: 980000 }], history: [{ status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z" }] } }),
         200: response("Trả lại chi tiết đơn đã tạo cho cùng khách và nội dung", orderSuccess, { success: true, data: { id: 1, code: "DH000001", status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z", deliveryDate: "2026-12-20", buyerName: "Nguyễn An", buyerPhone: "0900000000", recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "Địa chỉ giao mẫu", zoneCode: "LC", cardMessage: null, shopNote: null, paymentMethod: "COD", subtotal: 980000, shippingFee: 30000, total: 1010000, lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", unitPrice: 490000, quantity: 2, lineTotal: 980000 }], history: [{ status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z" }] }),
         401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để đặt hàng.")),
-        409: responseExamples("Tồn kho, giá hoặc khóa bị xung đột", apiErrorSchema, {
+        409: responseExamples("Tồn kho, giá hoặc khóa bị xung đột", z.union([apiErrorSchema, priceChangedError]), {
           outOfStock: { summary: "Tồn không đủ", value: error("OUT_OF_STOCK", "Sản phẩm không đủ số lượng.") },
-          priceChanged: { summary: "Giá hoặc phí đã thay đổi", value: error("PRICE_CHANGED", "Giá hoặc phí giao đã thay đổi. Vui lòng xem lại đơn.") },
+          priceChanged: { summary: "Giá hoặc phí đã thay đổi", value: { success: false, error: { code: "PRICE_CHANGED", message: "Giá hoặc phí giao đã thay đổi. Vui lòng xem lại đơn.", current: { lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", quantity: 2, unitPrice: 500000, lineTotal: 1000000 }], subtotal: 1000000, shippingFee: 30000, total: 1030000 } } } },
+          orderConflict: { summary: "Đang có yêu cầu cùng lúc", value: error("ORDER_CONFLICT", "Đơn hàng vừa có thay đổi đồng thời. Vui lòng thử lại.") },
           idempotencyConflict: { summary: "Khóa đã dùng cho nội dung khác", value: error("IDEMPOTENCY_CONFLICT", "Mã xác nhận này đã được dùng cho nội dung đơn khác.") },
         }),
         422: response("Dữ liệu không hợp lệ", apiErrorSchema, error("VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin.")),

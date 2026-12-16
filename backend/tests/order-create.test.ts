@@ -102,11 +102,11 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
   });
 
   test("hai lần gửi đồng thời cùng khóa trả cùng một đơn", async () => {
-    const { products, zone } = await fixtures([2]); const { client, csrf } = await customer();
+    const { products, zone } = await fixtures([1]); const { client, csrf } = await customer();
     const payload = body(products, zone.id, zone.fee); const key = randomUUID();
     const race = await Promise.all([submit(client, csrf, key, payload), submit(client, csrf, key, payload)]);
     expect(race.map((response) => response.status).sort()).toEqual([200, 201]);
     expect(race[0].body.data.id).toBe(race[1].body.data.id);
-    expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(1);
+    expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(0);
   });
 });
