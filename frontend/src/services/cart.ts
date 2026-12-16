@@ -4,8 +4,10 @@ const CHANGE_EVENT = "nha-hoa:cart-change";
 const GUEST_KEY = "nha-hoa:cart:guest";
 const USER_KEY_PREFIX = "nha-hoa:cart:user:";
 const LEGACY_CARTS_KEY = "nha-hoa:carts";
+const PENDING_MERGE_PREFIX = "nha-hoa:cart:merge-pending:";
 
 type LegacyCarts = { guest: unknown; users: Record<string, unknown> };
+type PendingMerge = { userId: string; guestRaw: string; userRaw: string };
 
 function cartKey(userId: number | null) {
   return userId === null ? GUEST_KEY : `${USER_KEY_PREFIX}${userId}`;
@@ -75,8 +77,47 @@ function migrateLegacyCarts() {
   window.localStorage.removeItem(LEGACY_CARTS_KEY);
 }
 
-function read(userId: number | null) {
+function pendingMergeKey(userId: string) {
+  return `${PENDING_MERGE_PREFIX}${userId}`;
+}
+
+function resumePendingMerge(key: string) {
+  const raw = window.localStorage.getItem(key);
+  if (raw === null) return;
+
+  const transaction = JSON.parse(raw) as PendingMerge;
+  if (!/^\d+$/.test(transaction.userId) || typeof transaction.guestRaw !== "string"
+    || typeof transaction.userRaw !== "string") {
+    throw new Error("Invalid cart merge journal");
+  }
+
+  const userKey = cartKey(Number(transaction.userId));
+  window.localStorage.setItem(userKey, transaction.userRaw);
+  const currentGuest = window.localStorage.getItem(GUEST_KEY);
+  if (currentGuest === transaction.guestRaw) {
+    window.localStorage.removeItem(GUEST_KEY);
+  } else if (currentGuest !== null) {
+    throw new Error("Guest cart changed during merge");
+  }
+  window.localStorage.removeItem(key);
+}
+
+function resumePendingMerges() {
+  const keys: string[] = [];
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index);
+    if (key?.startsWith(PENDING_MERGE_PREFIX)) keys.push(key);
+  }
+  for (const key of keys) resumePendingMerge(key);
+}
+
+function prepareStorage() {
   migrateLegacyCarts();
+  resumePendingMerges();
+}
+
+function read(userId: number | null) {
+  prepareStorage();
   return parseCart(window.localStorage.getItem(cartKey(userId)));
 }
 
@@ -89,7 +130,7 @@ export function readUserCart(userId: number) { return read(userId); }
 export function readCart(userId: number | null) { return read(userId); }
 
 export function saveCart(userId: number | null, cart: CartLine[]) {
-  migrateLegacyCarts();
+  prepareStorage();
   window.localStorage.setItem(cartKey(userId), JSON.stringify(validCart(cart)));
   changed();
 }
@@ -105,30 +146,24 @@ export function addToCart(userId: number | null, productId: number, quantity: nu
 
 export function mergeGuestCartIntoUser(userId: number) {
   try {
-    migrateLegacyCarts();
+    prepareStorage();
     const guestKey = cartKey(null);
     const userKey = cartKey(userId);
     const guestRaw = window.localStorage.getItem(guestKey);
     const guest = parseCart(guestRaw);
     if (guest.length === 0) return true;
 
-    const previousUserRaw = window.localStorage.getItem(userKey);
-    const previousUser = parseCart(previousUserRaw);
+    const previousUser = parseCart(window.localStorage.getItem(userKey));
     const merged = new Map(previousUser.map((line) => [line.productId, line.quantity]));
     for (const line of guest) merged.set(line.productId, (merged.get(line.productId) ?? 0) + line.quantity);
-
-    // Save the destination before removing the source. If source cleanup fails,
-    // restore the destination so a later retry cannot count the guest cart twice.
-    window.localStorage.setItem(userKey, JSON.stringify(
-      [...merged].map(([productId, quantity]) => ({ productId, quantity })),
-    ));
-    try {
-      window.localStorage.removeItem(guestKey);
-    } catch {
-      if (previousUserRaw === null) window.localStorage.removeItem(userKey);
-      else window.localStorage.setItem(userKey, previousUserRaw);
-      return false;
-    }
+    const pendingKey = pendingMergeKey(String(userId));
+    const transaction: PendingMerge = {
+      userId: String(userId),
+      guestRaw,
+      userRaw: JSON.stringify([...merged].map(([productId, quantity]) => ({ productId, quantity }))),
+    };
+    window.localStorage.setItem(pendingKey, JSON.stringify(transaction));
+    resumePendingMerge(pendingKey);
     changed();
     return true;
   } catch {
