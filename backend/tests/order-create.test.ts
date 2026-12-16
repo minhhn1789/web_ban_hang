@@ -1,0 +1,88 @@
+import { randomUUID } from "node:crypto";
+import argon2 from "argon2";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { createApp } from "../src/app.js";
+import { seedShippingZones } from "../src/shipping.js";
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const describeWithDatabase = databaseUrl ? describe : describe.skip;
+const db = databaseUrl ? new PrismaClient({ datasourceUrl: databaseUrl }) : undefined;
+const app = db ? createApp(db) : undefined;
+const prefix = "nh19-order-";
+const password = "hoa-tuoi-2026";
+
+beforeAll(async () => {
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("SESSION_SECRET", "nh19-order-secret-at-least-32-bytes");
+  vi.stubEnv("APP_ORIGIN", "http://localhost:5173");
+  if (db) await seedShippingZones(db);
+});
+
+afterAll(async () => {
+  if (db) {
+    const users = await db.user.findMany({ where: { email: { startsWith: prefix } }, select: { id: true } });
+    await db.order.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } });
+    const categories = await db.category.findMany({ where: { name: { startsWith: prefix } }, select: { id: true } });
+    await db.product.deleteMany({ where: { categoryId: { in: categories.map(({ id }) => id) } } });
+    await db.category.deleteMany({ where: { id: { in: categories.map(({ id }) => id) } } });
+    await db.session.deleteMany({ where: { userId: { in: users.map(({ id }) => id) } } });
+    await db.user.deleteMany({ where: { id: { in: users.map(({ id }) => id) } } });
+    await db.$disconnect();
+  }
+  vi.unstubAllEnvs();
+});
+
+describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
+  async function customer() {
+    const email = `${prefix}${randomUUID()}@example.test`;
+    await db!.user.create({ data: { fullName: "Nguyễn An", email, phone: "0900000000", passwordHash: await argon2.hash(password), role: "CUSTOMER" } });
+    const client = request.agent(app!);
+    const csrf = (await client.get("/api/v1/auth/me").expect(200)).body.data.csrfToken as string;
+    const login = await client.post("/api/v1/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).send({ email, password }).expect(200);
+    return { client, csrf: login.body.data.csrfToken as string };
+  }
+  async function fixtures(stock: number[]) {
+    const category = await db!.category.create({ data: { name: `${prefix}${randomUUID()}` } });
+    const products = await Promise.all(stock.map((count, i) => db!.product.create({ data: { categoryId: category.id, name: `${prefix}Hoa${i}`, description: "Hoa", imageKey: `${randomUUID()}.webp`, price: 490000, stock: count } })));
+    const zone = await db!.shippingZone.findUniqueOrThrow({ where: { code: "LC" } });
+    return { products, zone };
+  }
+  function body(products: Array<{ id: number }>, zoneId: number, fee: number, quantities = [1]) {
+    const items = products.map((product, i) => ({ productId: product.id, quantity: quantities[i] ?? 1, expectedUnitPrice: 490000 }));
+    return { items, zoneId, expectedShippingFee: fee, expectedTotal: items.reduce((sum, item) => sum + item.quantity * 490000, fee), recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "123 Đường Hoa Hà Nội", deliveryDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10), cardMessage: "", shopNote: "", paymentMethod: "COD" };
+  }
+  const submit = (client: ReturnType<typeof request.agent>, csrf: string, key: string, payload: unknown) => client.post("/api/v1/orders").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).set("Idempotency-Key", key).send(payload);
+
+  test("ghi bản sao đơn, lịch sử, trừ tồn một lần; retry cùng khóa trả đúng đơn", async () => {
+    const { products, zone } = await fixtures([1]); const { client, csrf } = await customer(); const payload = body(products, zone.id, zone.fee);
+    const key = randomUUID();
+    const first = await submit(client, csrf, key, payload).expect(201);
+    const retry = await submit(client, csrf, key, payload).expect(200);
+    expect(first.body.data).toMatchObject({ code: expect.stringMatching(/^DH\d{6,}$/), total: 490000 + zone.fee, status: "PENDING", paymentMethod: "COD" });
+    expect(first.body.data.history).toHaveLength(1);
+    expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(0);
+    expect(retry.body.data.id).toBe(first.body.data.id);
+  });
+
+  test("cạnh tranh bó cuối: chỉ một khách thành công; đơn nhiều dòng rollback", async () => {
+    const { products, zone } = await fixtures([1, 0]); const a = await customer(); const b = await customer();
+    const single = body([products[0]], zone.id, zone.fee);
+    const race = await Promise.all([submit(a.client, a.csrf, randomUUID(), single), submit(b.client, b.csrf, randomUUID(), single)]);
+    expect(race.filter((r) => r.status === 201)).toHaveLength(1);
+    const multi = body(products, zone.id, zone.fee);
+    await submit(a.client, a.csrf, randomUUID(), multi).expect(409);
+    expect((await db!.product.findUniqueOrThrow({ where: { id: products[1].id } })).stock).toBe(0);
+  });
+
+  test("same-key content conflict, PRICE_CHANGED and owner-only fetch", async () => {
+    const { products, zone } = await fixtures([4]); const a = await customer(); const b = await customer(); const key = randomUUID();
+    const payload = body(products, zone.id, zone.fee);
+    const created = await submit(a.client, a.csrf, key, payload).expect(201);
+    await submit(a.client, a.csrf, key, { ...payload, recipientName: "Người nhận khác" }).expect(409);
+    const changed = await submit(a.client, a.csrf, randomUUID(), { ...payload, items: [{ ...payload.items[0], expectedUnitPrice: 1 }] }).expect(409);
+    expect(changed.body.error.code).toBe("PRICE_CHANGED");
+    await b.client.get(`/api/v1/orders/${created.body.data.id}`).expect(404);
+  });
+});

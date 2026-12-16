@@ -1,4 +1,5 @@
 import express from "express";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { PrismaClient } from "@prisma/client";
 import { findActiveSession } from "./auth/service.js";
@@ -22,9 +23,30 @@ const previewResponse = z.strictObject({
   data: z.strictObject({ lines: z.array(previewLine), subtotal: z.number().int().nonnegative(), shippingFee: z.number().int().nonnegative(), total: z.number().int().nonnegative() }),
 });
 const apiErrorSchema = apiError;
+const createBody = z.strictObject({
+  items: z.array(z.strictObject({ productId: z.number().int().positive(), quantity: z.number().int().positive(), expectedUnitPrice: z.number().int().positive() })).min(1).max(100),
+  zoneId: z.number().int().positive(), expectedShippingFee: z.number().int().nonnegative(), expectedTotal: z.number().int().nonnegative(),
+  recipientName: z.string().trim().min(2).max(100), recipientPhone: z.string().regex(/^0\d{9}$/), address: z.string().trim().min(5).max(255),
+  deliveryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), cardMessage: z.string().max(500).optional().default(""), shopNote: z.string().max(500).optional().default(""), paymentMethod: z.literal("COD"),
+});
 
 function error(code: string, message: string, fields?: Record<string, string>) {
   return { success: false, error: { code, message, ...(fields ? { fields } : {}) } };
+}
+
+async function orderDetail(db: PrismaClient, id: number, userId: number) {
+  const order = await db.order.findFirst({ where: { id, userId }, include: { items: { orderBy: { id: "asc" } }, history: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
+  if (!order) throw new Error("NOT_FOUND");
+  return {
+    id: order.id, code: `DH${String(order.id).padStart(6, "0")}`, status: order.status,
+    createdAt: order.createdAt.toISOString(), deliveryDate: order.deliveryDate.toISOString().slice(0, 10),
+    buyerName: order.buyerName, buyerPhone: order.buyerPhone, recipientName: order.recipientName,
+    recipientPhone: order.recipientPhone, address: order.address, zoneCode: order.zoneCode,
+    cardMessage: order.cardMessage, shopNote: order.shopNote, paymentMethod: order.paymentMethod,
+    subtotal: order.subtotal, shippingFee: order.shippingFee, total: order.total,
+    lines: order.items.map((line) => ({ productId: line.productId, code: line.productCode, name: line.productName, unitPrice: line.unitPrice, quantity: line.quantity, lineTotal: line.lineTotal })),
+    history: order.history.map((event) => ({ status: event.toStatus, createdAt: event.createdAt.toISOString() })),
+  };
 }
 
 export function createOrdersRouter(db: PrismaClient) {
@@ -78,6 +100,97 @@ export function createOrdersRouter(db: PrismaClient) {
       res.status(503).json(error("DATABASE_UNAVAILABLE", "Không thể tính trước đơn hàng lúc này."));
     }
   });
+  router.post("/api/v1/orders", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (!validateCsrf(req, res)) return;
+    const session = await findActiveSession(db, req).catch(() => null);
+    if (!session) { res.status(401).json(error("UNAUTHENTICATED", "Vui lòng đăng nhập để đặt hàng.")); return; }
+    if (session.user.role !== "CUSTOMER") { res.status(403).json(error("FORBIDDEN", "Chỉ khách hàng được đặt hàng.")); return; }
+    const key = req.get("Idempotency-Key")?.trim();
+    if (!key || key.length > 100) { res.status(422).json(error("VALIDATION_ERROR", "Thiếu khóa xác nhận đơn hàng.", { idempotencyKey: "Vui lòng tải lại trang và thử lại." })); return; }
+    const parsed = createBody.safeParse(req.body);
+    if (!parsed.success) { res.status(422).json(error("VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin.", validationFields(parsed.error, req.body))); return; }
+    const input = parsed.data;
+    const quantities = new Map<number, number>();
+    for (const line of input.items) quantities.set(line.productId, (quantities.get(line.productId) ?? 0) + line.quantity);
+    const canonical = { ...input, items: [...quantities].sort(([a], [b]) => a - b).map(([productId, quantity]) => ({ productId, quantity, expectedUnitPrice: input.items.find((x) => x.productId === productId)!.expectedUnitPrice })) };
+    const requestHash = createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+    try {
+      const existing = await db.order.findUnique({ where: { userId_idempotencyKey: { userId: session.user.id, idempotencyKey: key } }, include: { items: true } });
+      if (existing) {
+        if (existing.requestHash !== requestHash) { res.status(409).json(error("IDEMPOTENCY_CONFLICT", "Mã xác nhận này đã được dùng cho nội dung đơn khác.")); return; }
+        res.status(200).json({ success: true, data: await orderDetail(db, existing.id, session.user.id) }); return;
+      }
+      const now = new Date();
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+      const date = new Date(`${input.deliveryDate}T00:00:00.000Z`);
+      const max = new Date(`${today}T00:00:00.000Z`); max.setUTCDate(max.getUTCDate() + 30);
+      if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== input.deliveryDate || input.deliveryDate < today || date > max) { res.status(422).json(error("VALIDATION_ERROR", "Ngày giao phải từ hôm nay đến 30 ngày tới.", { deliveryDate: "Chọn ngày giao hợp lệ." })); return; }
+      const result = await db.$transaction(async (tx) => {
+        const zone = await tx.shippingZone.findUnique({ where: { id: input.zoneId } });
+        if (!zone) throw new Error("ZONE_INVALID");
+        const products = await tx.product.findMany({ where: { id: { in: [...quantities.keys()] } }, include: { category: true } });
+        const map = new Map(products.map((p) => [p.id, p]));
+        const lines = [...quantities].sort(([a], [b]) => a - b).map(([productId, quantity]) => {
+          const product = map.get(productId);
+          if (!product || !product.isVisible || !product.category.isVisible) throw new Error("PRODUCT_UNAVAILABLE");
+          if (product.price !== canonical.items.find((x) => x.productId === productId)?.expectedUnitPrice || zone.fee !== input.expectedShippingFee) throw new Error("PRICE_CHANGED");
+          const lineTotal = product.price * quantity;
+          if (!Number.isSafeInteger(lineTotal)) throw new Error("PRICE_CHANGED");
+          return { product, quantity, lineTotal };
+        });
+        const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0);
+        if (subtotal + zone.fee !== input.expectedTotal) throw new Error("PRICE_CHANGED");
+        const customer = await tx.user.findUniqueOrThrow({ where: { id: session.user.id } });
+        if (!customer.phone) throw new Error("BUYER_PHONE_REQUIRED");
+        for (const line of lines) {
+          const updated = await tx.product.updateMany({ where: { id: line.product.id, stock: { gte: line.quantity }, isVisible: true, version: line.product.version }, data: { stock: { decrement: line.quantity }, version: { increment: 1 } } });
+          if (!updated.count) throw new Error("OUT_OF_STOCK");
+        }
+        const order = await tx.order.create({ data: {
+          userId: customer.id, zoneId: zone.id, zoneCode: zone.code, buyerName: customer.fullName, buyerPhone: customer.phone,
+          recipientName: input.recipientName, recipientPhone: input.recipientPhone, address: input.address, deliveryDate: date,
+          cardMessage: input.cardMessage || null, shopNote: input.shopNote || null, paymentMethod: "COD", subtotal, shippingFee: zone.fee, total: subtotal + zone.fee, idempotencyKey: key, requestHash,
+          items: { create: lines.map(({ product, quantity, lineTotal }) => ({ productId: product.id, productCode: `SP${String(product.id).padStart(6, "0")}`, productName: product.name, unitPrice: product.price, quantity, lineTotal })) },
+          history: { create: { actorId: customer.id, fromStatus: null, toStatus: "PENDING" } },
+        } });
+        return order;
+      }, { isolationLevel: "Serializable" });
+      res.status(201).json({ success: true, data: await orderDetail(db, result.id, session.user.id) });
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "";
+      if (code === "OUT_OF_STOCK") { res.status(409).json(error(code, "Sản phẩm không đủ số lượng.")); return; }
+      if (code === "PRODUCT_UNAVAILABLE") { res.status(409).json(error(code, "Một hoặc nhiều mẫu hoa không còn được bán.")); return; }
+      if (code === "PRICE_CHANGED") {
+        const [zone, products] = await Promise.all([
+          db.shippingZone.findUnique({ where: { id: input.zoneId } }),
+          db.product.findMany({ where: { id: { in: [...quantities.keys()] } }, include: { category: { select: { name: true, isVisible: true } } } }),
+        ]);
+        const byId = new Map(products.map((product) => [product.id, product]));
+        const lines = [...quantities].map(([productId, quantity]) => {
+          const product = byId.get(productId);
+          if (!product || !product.isVisible || !product.category.isVisible) return null;
+          return { productId, code: `SP${String(product.id).padStart(6, "0")}`, name: product.name, quantity, unitPrice: product.price, lineTotal: product.price * quantity };
+        }).filter((line): line is NonNullable<typeof line> => line !== null);
+        const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0);
+        res.status(409).json({ success: false, error: { code, message: "Giá hoặc phí giao đã thay đổi. Vui lòng xem lại đơn.", current: zone ? { lines, subtotal, shippingFee: zone.fee, total: subtotal + zone.fee } : null } }); return;
+      }
+      if (code === "BUYER_PHONE_REQUIRED") { res.status(422).json(error("VALIDATION_ERROR", "Vui lòng bổ sung số điện thoại người đặt.")); return; }
+      if (code === "ZONE_INVALID") { res.status(422).json(error("VALIDATION_ERROR", "Vui lòng chọn vùng giao hợp lệ.")); return; }
+      const existing = await db.order.findUnique({ where: { userId_idempotencyKey: { userId: session.user.id, idempotencyKey: key } } }).catch(() => null);
+      if (existing) { if (existing.requestHash === requestHash) { res.status(200).json({ success: true, data: await orderDetail(db, existing.id, session.user.id) }); return; } res.status(409).json(error("IDEMPOTENCY_CONFLICT", "Mã xác nhận này đã được dùng cho nội dung đơn khác.")); return; }
+      res.status(409).json(error("OUT_OF_STOCK", "Không thể hoàn tất đơn do tồn kho vừa thay đổi. Vui lòng thử lại."));
+    }
+  });
+  router.get("/api/v1/orders/:id", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const session = await findActiveSession(db, req).catch(() => null);
+    if (!session || session.user.role !== "CUSTOMER") { res.status(401).json(error("UNAUTHENTICATED", "Vui lòng đăng nhập để xem đơn hàng.")); return; }
+    const id = Number(req.params.id);
+    const order = Number.isSafeInteger(id) && id > 0 ? await orderDetail(db, id, session.user.id).catch(() => null) : null;
+    if (!order) { res.status(404).json(error("NOT_FOUND", "Không tìm thấy đơn hàng.")); return; }
+    res.json({ success: true, data: order });
+  });
   return router;
 }
 
@@ -90,7 +203,33 @@ function responseExamples(description: string, schema: z.ZodType, examples: Reco
 }
 
 export function ordersOpenApiPaths() {
-  return { "/api/v1/orders/preview": { post: {
+  return {
+    "/api/v1/orders": { post: {
+      summary: "Tạo đơn COD với khóa chống gửi trùng",
+      parameters: [
+        { in: "header", name: "Idempotency-Key", required: true, schema: { type: "string", maxLength: 100 } },
+        { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } },
+        { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } },
+      ],
+      requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(createBody), example: { items: [{ productId: 1, quantity: 2, expectedUnitPrice: 490000 }], zoneId: 1, expectedShippingFee: 30000, expectedTotal: 1010000, recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "Địa chỉ giao mẫu", deliveryDate: "2026-12-20", cardMessage: "Chúc mừng sinh nhật!", shopNote: "", paymentMethod: "COD" } } } },
+      responses: {
+        201: { description: "Đơn đã được tạo và đã trừ tồn", content: { "application/json": { schema: { type: "object", properties: { success: { const: true }, data: { type: "object", properties: { id: { type: "integer" }, code: { type: "string", example: "DH000001" }, total: { type: "integer", example: 1010000 }, paymentMethod: { const: "COD" } } } } } } } },
+        200: { description: "Trả lại đơn đã tạo cho cùng khóa và nội dung" },
+        401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để đặt hàng.")),
+        409: responseExamples("Tồn kho, giá hoặc khóa bị xung đột", apiErrorSchema, {
+          outOfStock: { summary: "Tồn không đủ", value: error("OUT_OF_STOCK", "Sản phẩm không đủ số lượng.") },
+          priceChanged: { summary: "Giá hoặc phí đã thay đổi", value: error("PRICE_CHANGED", "Giá hoặc phí giao đã thay đổi. Vui lòng xem lại đơn.") },
+          idempotencyConflict: { summary: "Khóa đã dùng cho nội dung khác", value: error("IDEMPOTENCY_CONFLICT", "Mã xác nhận này đã được dùng cho nội dung đơn khác.") },
+        }),
+        422: response("Dữ liệu không hợp lệ", apiErrorSchema, error("VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin.")),
+      },
+    } },
+    "/api/v1/orders/{id}": { get: {
+      summary: "Đọc chi tiết đơn của khách hiện tại",
+      parameters: [{ in: "path", name: "id", required: true, schema: { type: "integer", minimum: 1 } }],
+      responses: { 200: { description: "Chi tiết đơn và thông tin COD" }, 401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để xem đơn hàng.")), 404: response("Không tìm thấy đơn của khách hiện tại", apiErrorSchema, error("NOT_FOUND", "Không tìm thấy đơn hàng.")) },
+    } },
+    "/api/v1/orders/preview": { post: {
     summary: "Tính trước đơn COD mà không tạo đơn hoặc trừ tồn",
     description: "Yêu cầu phiên CUSTOMER, cookie NH_SESSION, CSRF hợp lệ và Origin cùng nguồn. Giá và phí luôn đọc từ PostgreSQL.",
     parameters: [

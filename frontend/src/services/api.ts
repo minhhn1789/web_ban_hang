@@ -135,6 +135,34 @@ export async function previewOrder(input: { items: Array<{ productId: number; qu
   return body.data;
 }
 
+export type CreatedOrder = {
+  id: number; code: string; status: string; createdAt: string; deliveryDate: string; buyerName: string;
+  buyerPhone: string; recipientName: string; recipientPhone: string; address: string; zoneCode: string;
+  cardMessage: string | null; shopNote: string | null; paymentMethod: "COD"; subtotal: number; shippingFee: number; total: number;
+  lines: Array<{ productId: number; code: string; name: string; unitPrice: number; quantity: number; lineTotal: number }>;
+  history: Array<{ status: string; createdAt: string }>;
+};
+
+export async function createOrder(input: {
+  items: Array<{ productId: number; quantity: number; expectedUnitPrice: number }>;
+  zoneId: number; expectedShippingFee: number; expectedTotal: number; recipientName: string;
+  recipientPhone: string; address: string; deliveryDate: string; cardMessage: string; shopNote: string; paymentMethod: "COD";
+}, idempotencyKey: string, csrfToken: string): Promise<CreatedOrder> {
+  const response = await fetch("/api/v1/orders", {
+    method: "POST", credentials: "same-origin", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken, "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(input),
+  });
+  const body = await readJson(response) as { data: CreatedOrder };
+  return body.data;
+}
+
+export async function getOrder(id: number): Promise<CreatedOrder> {
+  const response = await fetch(`/api/v1/orders/${id}`, { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: CreatedOrder };
+  return body.data;
+}
+
 export type AdminAuthState = { user: AuthUser | null; csrfToken: string };
 export type Category = { id: number; code: string; name: string; isVisible: boolean };
 export type PublicCategory = Pick<Category, "id" | "code" | "name">;
