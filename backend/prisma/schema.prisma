@@ -122,6 +122,7 @@ model Order {
   shippingFee    Int       @map("shipping_fee")
   total          Int
   status         OrderStatus @default(PENDING)
+  paidAt         DateTime? @map("paid_at") @db.Timestamptz(6)
   idempotencyKey String    @map("idempotency_key") @db.VarChar(100)
   requestHash    String    @map("request_hash") @db.Char(64)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -131,6 +132,8 @@ model Order {
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
+  @@index([status, deliveryDate])
+  @@index([createdAt])
   @@map("orders")
 }
 
@@ -158,6 +161,9 @@ model OrderStatusHistory {
   actor        User        @relation(fields: [actorId], references: [id], onDelete: Restrict)
   fromStatus   OrderStatus? @map("from_status")
   toStatus     OrderStatus @map("to_status")
+  reason       String?     @db.VarChar(500)
+  internalNote String?     @map("internal_note") @db.VarChar(500)
+  restocked    Boolean?
   createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([orderId, createdAt, id])
