@@ -13,6 +13,9 @@ CREATE TABLE "orders" (
  CONSTRAINT "orders_user_id_idempotency_key_key" UNIQUE ("user_id", "idempotency_key")
 );
 CREATE INDEX "orders_user_id_created_at_idx" ON "orders"("user_id", "created_at");
+CREATE INDEX "orders_status_delivery_date_idx" ON "orders"("status", "delivery_date");
+CREATE INDEX "orders_created_at_idx" ON "orders"("created_at");
+ALTER TABLE "orders" ADD COLUMN "paid_at" TIMESTAMPTZ(6);
 CREATE TABLE "order_items" (
  "id" SERIAL PRIMARY KEY, "order_id" INTEGER NOT NULL REFERENCES "orders"("id") ON DELETE CASCADE,
  "product_id" INTEGER NOT NULL REFERENCES "products"("id") ON DELETE RESTRICT,
@@ -28,3 +31,4 @@ CREATE TABLE "order_status_history" (
  "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX "order_status_history_order_id_created_at_id_idx" ON "order_status_history"("order_id", "created_at", "id");
+ALTER TABLE "order_status_history" ADD COLUMN "reason" VARCHAR(500), ADD COLUMN "internal_note" VARCHAR(500), ADD COLUMN "restocked" BOOLEAN;

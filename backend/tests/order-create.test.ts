@@ -66,14 +66,19 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     expect(retry.body.data.id).toBe(first.body.data.id);
   });
 
-  test("cạnh tranh bó cuối: chỉ một khách thành công; đơn nhiều dòng rollback", async () => {
-    const { products, zone } = await fixtures([1, 0]); const a = await customer(); const b = await customer();
-    const single = body([products[0]], zone.id, zone.fee);
-    const race = await Promise.all([submit(a.client, a.csrf, randomUUID(), single), submit(b.client, b.csrf, randomUUID(), single)]);
-    expect(race.filter((r) => r.status === 201)).toHaveLength(1);
+  test("đơn nhiều dòng rollback tồn dòng đầu khi dòng sau thiếu hàng", async () => {
+    const { products, zone } = await fixtures([2, 0]); const a = await customer();
     const multi = body(products, zone.id, zone.fee);
     await submit(a.client, a.csrf, randomUUID(), multi).expect(409);
-    expect((await db!.product.findUniqueOrThrow({ where: { id: products[1].id } })).stock).toBe(0);
+    expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(2);
+    expect(await db!.order.count({ where: { items: { some: { productId: { in: products.map(({ id }) => id) } } } })).toBe(0);
+  });
+
+  test("cạnh tranh bó cuối: chỉ một khách thành công", async () => {
+    const { products, zone } = await fixtures([1]); const a = await customer(); const b = await customer();
+    const single = body(products, zone.id, zone.fee);
+    const race = await Promise.all([submit(a.client, a.csrf, randomUUID(), single), submit(b.client, b.csrf, randomUUID(), single)]);
+    expect(race.filter((r) => r.status === 201)).toHaveLength(1);
   });
 
   test("same-key content conflict, PRICE_CHANGED and owner-only fetch", async () => {
@@ -84,5 +89,24 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     const changed = await submit(a.client, a.csrf, randomUUID(), { ...payload, items: [{ ...payload.items[0], expectedUnitPrice: 1 }] }).expect(409);
     expect(changed.body.error.code).toBe("PRICE_CHANGED");
     await b.client.get(`/api/v1/orders/${created.body.data.id}`).expect(404);
+  });
+
+  test("từ chối cùng sản phẩm có giá preview không nhất quán", async () => {
+    const { products, zone } = await fixtures([4]); const { client, csrf } = await customer();
+    const payload = body(products, zone.id, zone.fee);
+    payload.items = [payload.items[0], { ...payload.items[0], expectedUnitPrice: 1 }];
+    payload.expectedTotal = 3 * 490000 + zone.fee;
+    const response = await submit(client, csrf, randomUUID(), payload).expect(422);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+    expect(await db!.order.count({ where: { items: { some: { productId: products[0].id } } } })).toBe(0);
+  });
+
+  test("hai lần gửi đồng thời cùng khóa trả cùng một đơn", async () => {
+    const { products, zone } = await fixtures([1]); const { client, csrf } = await customer();
+    const payload = body(products, zone.id, zone.fee); const key = randomUUID();
+    const race = await Promise.all([submit(client, csrf, key, payload), submit(client, csrf, key, payload)]);
+    expect(race.map((response) => response.status).sort()).toEqual([200, 201]);
+    expect(race[0].body.data.id).toBe(race[1].body.data.id);
+    expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(0);
   });
 });

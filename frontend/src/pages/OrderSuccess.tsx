@@ -25,6 +25,6 @@ export function OrderSuccess({ orderId }: { orderId: number }) {
       <div className="mt-8 rounded-2xl bg-white p-6"><h2 className="font-serif text-2xl">Thông tin giao hoa</h2><p className="mt-3">Giao ngày {date.format(new Date(`${order.deliveryDate}T12:00:00+07:00`))} · {order.zoneCode}</p><p>{order.recipientName} · {order.recipientPhone}</p><p>{order.address}</p>
         <ul className="mt-5 divide-y">{order.lines.map((line) => <li key={line.productId} className="flex justify-between gap-4 py-3"><span>{line.name} × {line.quantity}</span><strong>{money.format(line.lineTotal)}</strong></li>)}</ul>
         <dl className="mt-4 border-t pt-4"><div className="flex justify-between"><dt>Tiền hoa</dt><dd>{money.format(order.subtotal)}</dd></div><div className="flex justify-between"><dt>Phí giao</dt><dd>{money.format(order.shippingFee)}</dd></div><div className="mt-2 flex justify-between text-lg font-semibold"><dt>Người nhận trả COD</dt><dd>{money.format(order.total)}</dd></div></dl>
-      </div><div className="mt-6 flex gap-5 text-sm"><a className="underline" href="/products">Tiếp tục mua hoa</a><a className="underline" href={`/account/orders/${order.id}`}>Xem chi tiết đơn</a></div></>}
+      </div><div className="mt-6 flex gap-5 text-sm"><a className="underline" href="/products">Tiếp tục mua hoa</a></div></>}
   </section></main>;
 }

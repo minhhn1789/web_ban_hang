@@ -22,7 +22,17 @@ const previewResponse = z.strictObject({
   success: z.literal(true),
   data: z.strictObject({ lines: z.array(previewLine), subtotal: z.number().int().nonnegative(), shippingFee: z.number().int().nonnegative(), total: z.number().int().nonnegative() }),
 });
+const orderResult = z.strictObject({
+  id: z.number().int().positive(), code: z.string(), status: z.enum(["PENDING", "PROCESSING", "SHIPPING", "COMPLETED", "CANCELLED", "DELIVERY_FAILED", "CLOSED_FAILED"]),
+  createdAt: z.string().datetime(), deliveryDate: z.string(), buyerName: z.string(), buyerPhone: z.string(), recipientName: z.string(),
+  recipientPhone: z.string(), address: z.string(), zoneCode: z.string(), cardMessage: z.string().nullable(), shopNote: z.string().nullable(),
+  paymentMethod: z.literal("COD"), subtotal: z.number().int().nonnegative(), shippingFee: z.number().int().nonnegative(), total: z.number().int().nonnegative(),
+  lines: z.array(z.object({ productId: z.number().int(), code: z.string(), name: z.string(), unitPrice: z.number().int(), quantity: z.number().int(), lineTotal: z.number().int() })),
+  history: z.array(z.object({ status: z.string(), createdAt: z.string().datetime() })),
+});
+const orderSuccess = z.strictObject({ success: z.literal(true), data: orderResult });
 const apiErrorSchema = apiError;
+const priceChangedError = z.strictObject({ success: z.literal(false), error: z.strictObject({ code: z.literal("PRICE_CHANGED"), message: z.string(), current: previewResponse.shape.data.nullable() }) });
 const createBody = z.strictObject({
   items: z.array(z.strictObject({ productId: z.number().int().positive(), quantity: z.number().int().positive(), expectedUnitPrice: z.number().int().positive() })).min(1).max(100),
   zoneId: z.number().int().positive(), expectedShippingFee: z.number().int().nonnegative(), expectedTotal: z.number().int().nonnegative(),
@@ -32,6 +42,20 @@ const createBody = z.strictObject({
 
 function error(code: string, message: string, fields?: Record<string, string>) {
   return { success: false, error: { code, message, ...(fields ? { fields } : {}) } };
+}
+
+function hasPrismaCode(cause: unknown, code: string) {
+  return typeof cause === "object" && cause !== null && "code" in cause && cause.code === code;
+}
+
+async function withSerializableRetry<T>(run: () => Promise<T>) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try { return await run(); }
+    catch (cause) {
+      if (!hasPrismaCode(cause, "P2034") || attempt === 2) throw cause;
+    }
+  }
+  throw new Error("SERIALIZATION_RETRY_EXHAUSTED");
 }
 
 async function orderDetail(db: PrismaClient, id: number, userId: number) {
@@ -111,8 +135,16 @@ export function createOrdersRouter(db: PrismaClient) {
     const parsed = createBody.safeParse(req.body);
     if (!parsed.success) { res.status(422).json(error("VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin.", validationFields(parsed.error, req.body))); return; }
     const input = parsed.data;
+    const quotes = new Map<number, number>();
     const quantities = new Map<number, number>();
-    for (const line of input.items) quantities.set(line.productId, (quantities.get(line.productId) ?? 0) + line.quantity);
+    for (const line of input.items) {
+      const expectedPrice = quotes.get(line.productId);
+      if (expectedPrice !== undefined && expectedPrice !== line.expectedUnitPrice) {
+        res.status(422).json(error("VALIDATION_ERROR", "Các dòng sản phẩm trùng nhau phải có cùng giá xem trước.", { items: "Vui lòng cập nhật lại giỏ hàng." })); return;
+      }
+      quotes.set(line.productId, line.expectedUnitPrice);
+      quantities.set(line.productId, (quantities.get(line.productId) ?? 0) + line.quantity);
+    }
     const canonical = { ...input, items: [...quantities].sort(([a], [b]) => a - b).map(([productId, quantity]) => ({ productId, quantity, expectedUnitPrice: input.items.find((x) => x.productId === productId)!.expectedUnitPrice })) };
     const requestHash = createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
     try {
@@ -126,7 +158,7 @@ export function createOrdersRouter(db: PrismaClient) {
       const date = new Date(`${input.deliveryDate}T00:00:00.000Z`);
       const max = new Date(`${today}T00:00:00.000Z`); max.setUTCDate(max.getUTCDate() + 30);
       if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== input.deliveryDate || input.deliveryDate < today || date > max) { res.status(422).json(error("VALIDATION_ERROR", "Ngày giao phải từ hôm nay đến 30 ngày tới.", { deliveryDate: "Chọn ngày giao hợp lệ." })); return; }
-      const result = await db.$transaction(async (tx) => {
+      const result = await withSerializableRetry(() => db.$transaction(async (tx) => {
         const zone = await tx.shippingZone.findUnique({ where: { id: input.zoneId } });
         if (!zone) throw new Error("ZONE_INVALID");
         const products = await tx.product.findMany({ where: { id: { in: [...quantities.keys()] } }, include: { category: true } });
@@ -155,10 +187,12 @@ export function createOrdersRouter(db: PrismaClient) {
           history: { create: { actorId: customer.id, fromStatus: null, toStatus: "PENDING" } },
         } });
         return order;
-      }, { isolationLevel: "Serializable" });
+      }, { isolationLevel: "Serializable" }));
       res.status(201).json({ success: true, data: await orderDetail(db, result.id, session.user.id) });
     } catch (cause) {
       const code = cause instanceof Error ? cause.message : "";
+      const existing = await db.order.findUnique({ where: { userId_idempotencyKey: { userId: session.user.id, idempotencyKey: key } } }).catch(() => null);
+      if (existing) { if (existing.requestHash === requestHash) { res.status(200).json({ success: true, data: await orderDetail(db, existing.id, session.user.id) }); return; } res.status(409).json(error("IDEMPOTENCY_CONFLICT", "Mã xác nhận này đã được dùng cho nội dung đơn khác.")); return; }
       if (code === "OUT_OF_STOCK") { res.status(409).json(error(code, "Sản phẩm không đủ số lượng.")); return; }
       if (code === "PRODUCT_UNAVAILABLE") { res.status(409).json(error(code, "Một hoặc nhiều mẫu hoa không còn được bán.")); return; }
       if (code === "PRICE_CHANGED") {
@@ -177,9 +211,8 @@ export function createOrdersRouter(db: PrismaClient) {
       }
       if (code === "BUYER_PHONE_REQUIRED") { res.status(422).json(error("VALIDATION_ERROR", "Vui lòng bổ sung số điện thoại người đặt.")); return; }
       if (code === "ZONE_INVALID") { res.status(422).json(error("VALIDATION_ERROR", "Vui lòng chọn vùng giao hợp lệ.")); return; }
-      const existing = await db.order.findUnique({ where: { userId_idempotencyKey: { userId: session.user.id, idempotencyKey: key } } }).catch(() => null);
-      if (existing) { if (existing.requestHash === requestHash) { res.status(200).json({ success: true, data: await orderDetail(db, existing.id, session.user.id) }); return; } res.status(409).json(error("IDEMPOTENCY_CONFLICT", "Mã xác nhận này đã được dùng cho nội dung đơn khác.")); return; }
-      res.status(409).json(error("OUT_OF_STOCK", "Không thể hoàn tất đơn do tồn kho vừa thay đổi. Vui lòng thử lại."));
+      if (hasPrismaCode(cause, "P2034")) { res.status(409).json(error("ORDER_CONFLICT", "Đơn hàng vừa có thay đổi đồng thời. Vui lòng thử lại.")); return; }
+      res.status(503).json(error("DATABASE_UNAVAILABLE", "Chưa thể xác nhận đơn hàng lúc này. Giỏ hàng được giữ lại để bạn thử lại."));
     }
   });
   router.get("/api/v1/orders/:id", async (req, res) => {
@@ -213,12 +246,13 @@ export function ordersOpenApiPaths() {
       ],
       requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(createBody), example: { items: [{ productId: 1, quantity: 2, expectedUnitPrice: 490000 }], zoneId: 1, expectedShippingFee: 30000, expectedTotal: 1010000, recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "Địa chỉ giao mẫu", deliveryDate: "2026-12-20", cardMessage: "Chúc mừng sinh nhật!", shopNote: "", paymentMethod: "COD" } } } },
       responses: {
-        201: { description: "Đơn đã được tạo và đã trừ tồn", content: { "application/json": { schema: { type: "object", properties: { success: { const: true }, data: { type: "object", properties: { id: { type: "integer" }, code: { type: "string", example: "DH000001" }, total: { type: "integer", example: 1010000 }, paymentMethod: { const: "COD" } } } } } } } },
-        200: { description: "Trả lại đơn đã tạo cho cùng khóa và nội dung" },
+        201: response("Đơn đã được tạo, trừ tồn và ghi lịch sử", orderSuccess, { success: true, data: { id: 1, code: "DH000001", status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z", deliveryDate: "2026-12-20", buyerName: "Nguyễn An", buyerPhone: "0900000000", recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "Địa chỉ giao mẫu", zoneCode: "LC", cardMessage: null, shopNote: null, paymentMethod: "COD", subtotal: 980000, shippingFee: 30000, total: 1010000, lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", unitPrice: 490000, quantity: 2, lineTotal: 980000 }], history: [{ status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z" }] } }),
+        200: response("Trả lại chi tiết đơn đã tạo cho cùng khách và nội dung", orderSuccess, { success: true, data: { id: 1, code: "DH000001", status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z", deliveryDate: "2026-12-20", buyerName: "Nguyễn An", buyerPhone: "0900000000", recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "Địa chỉ giao mẫu", zoneCode: "LC", cardMessage: null, shopNote: null, paymentMethod: "COD", subtotal: 980000, shippingFee: 30000, total: 1010000, lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", unitPrice: 490000, quantity: 2, lineTotal: 980000 }], history: [{ status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z" }] }),
         401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để đặt hàng.")),
-        409: responseExamples("Tồn kho, giá hoặc khóa bị xung đột", apiErrorSchema, {
+        409: responseExamples("Tồn kho, giá hoặc khóa bị xung đột", z.union([apiErrorSchema, priceChangedError]), {
           outOfStock: { summary: "Tồn không đủ", value: error("OUT_OF_STOCK", "Sản phẩm không đủ số lượng.") },
-          priceChanged: { summary: "Giá hoặc phí đã thay đổi", value: error("PRICE_CHANGED", "Giá hoặc phí giao đã thay đổi. Vui lòng xem lại đơn.") },
+          priceChanged: { summary: "Giá hoặc phí đã thay đổi", value: { success: false, error: { code: "PRICE_CHANGED", message: "Giá hoặc phí giao đã thay đổi. Vui lòng xem lại đơn.", current: { lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", quantity: 2, unitPrice: 500000, lineTotal: 1000000 }], subtotal: 1000000, shippingFee: 30000, total: 1030000 } } } },
+          orderConflict: { summary: "Đang có yêu cầu cùng lúc", value: error("ORDER_CONFLICT", "Đơn hàng vừa có thay đổi đồng thời. Vui lòng thử lại.") },
           idempotencyConflict: { summary: "Khóa đã dùng cho nội dung khác", value: error("IDEMPOTENCY_CONFLICT", "Mã xác nhận này đã được dùng cho nội dung đơn khác.") },
         }),
         422: response("Dữ liệu không hợp lệ", apiErrorSchema, error("VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin.")),
@@ -227,7 +261,7 @@ export function ordersOpenApiPaths() {
     "/api/v1/orders/{id}": { get: {
       summary: "Đọc chi tiết đơn của khách hiện tại",
       parameters: [{ in: "path", name: "id", required: true, schema: { type: "integer", minimum: 1 } }],
-      responses: { 200: { description: "Chi tiết đơn và thông tin COD" }, 401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để xem đơn hàng.")), 404: response("Không tìm thấy đơn của khách hiện tại", apiErrorSchema, error("NOT_FOUND", "Không tìm thấy đơn hàng.")) },
+      responses: { 200: response("Chi tiết đơn và thông tin COD", orderSuccess, { success: true, data: { id: 1, code: "DH000001", status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z", deliveryDate: "2026-12-20", buyerName: "Nguyễn An", buyerPhone: "0900000000", recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "Địa chỉ giao mẫu", zoneCode: "LC", cardMessage: null, shopNote: null, paymentMethod: "COD", subtotal: 980000, shippingFee: 30000, total: 1010000, lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", unitPrice: 490000, quantity: 2, lineTotal: 980000 }], history: [{ status: "PENDING", createdAt: "2026-12-16T03:00:00.000Z" }] } }), 401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để xem đơn hàng.")), 404: response("Không tìm thấy đơn của khách hiện tại", apiErrorSchema, error("NOT_FOUND", "Không tìm thấy đơn hàng.")) },
     } },
     "/api/v1/orders/preview": { post: {
     summary: "Tính trước đơn COD mà không tạo đơn hoặc trừ tồn",
