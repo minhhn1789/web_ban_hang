@@ -140,9 +140,32 @@ function prepareStorage(userId: number | null) {
   if (userId !== null) resumePendingMerge(pendingMergeKey(String(userId)));
 }
 
+function readPersistedCart(userId: number | null) {
+  try {
+    const current = window.localStorage.getItem(cartKey(userId));
+    if (current !== null) return parseCart(current);
+
+    const legacyRaw = window.localStorage.getItem(LEGACY_CARTS_KEY);
+    if (!legacyRaw) return [];
+    const legacy: unknown = JSON.parse(legacyRaw);
+    if (!legacy || typeof legacy !== "object" || !("guest" in legacy) || !("users" in legacy)) return [];
+    if (userId === null) return validCart((legacy as LegacyCarts).guest);
+    const users = (legacy as LegacyCarts).users;
+    return users && typeof users === "object" ? validCart(users[String(userId)]) : [];
+  } catch {
+    return [];
+  }
+}
+
 function read(userId: number | null) {
-  prepareStorage(userId);
-  return parseCart(window.localStorage.getItem(cartKey(userId)));
+  try {
+    prepareStorage(userId);
+    return parseCart(window.localStorage.getItem(cartKey(userId)));
+  } catch {
+    // A journal conflict must not make storefront pages unreadable. Keep showing
+    // the last persisted cart; save/merge operations remain strict until recovery.
+    return readPersistedCart(userId);
+  }
 }
 
 function changed() {
