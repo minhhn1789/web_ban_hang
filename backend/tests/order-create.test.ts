@@ -53,7 +53,7 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     const items = products.map((product, i) => ({ productId: product.id, quantity: quantities[i] ?? 1, expectedUnitPrice: 490000 }));
     return { items, zoneId, expectedShippingFee: fee, expectedTotal: items.reduce((sum, item) => sum + item.quantity * 490000, fee), recipientName: "Nguyễn An", recipientPhone: "0900000000", address: "123 Đường Hoa Hà Nội", deliveryDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10), cardMessage: "", shopNote: "", paymentMethod: "COD" };
   }
-  const submit = (client: ReturnType<typeof request.agent>, csrf: string, key: string, payload: unknown) => client.post("/api/v1/orders").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).set("Idempotency-Key", key).send(payload);
+  const submit = (client: ReturnType<typeof request.agent>, csrf: string, key: string, payload: object) => client.post("/api/v1/orders").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).set("Idempotency-Key", key).send(payload);
 
   test("ghi bản sao đơn, lịch sử, trừ tồn một lần; retry cùng khóa trả đúng đơn", async () => {
     const { products, zone } = await fixtures([1]); const { client, csrf } = await customer(); const payload = body(products, zone.id, zone.fee);
