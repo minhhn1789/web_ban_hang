@@ -1,11 +1,15 @@
 export type CartLine = { productId: number; quantity: number };
 
-const CARTS_KEY = "nha-hoa:carts";
 const CHANGE_EVENT = "nha-hoa:cart-change";
 const GUEST_KEY = "nha-hoa:cart:guest";
-const LEGACY_USER_PREFIX = "nha-hoa:cart:user:";
+const USER_KEY_PREFIX = "nha-hoa:cart:user:";
+const LEGACY_CARTS_KEY = "nha-hoa:carts";
 
-type Carts = { guest: CartLine[]; users: Record<string, CartLine[]> };
+type LegacyCarts = { guest: unknown; users: Record<string, unknown> };
+
+function cartKey(userId: number | null) {
+  return userId === null ? GUEST_KEY : `${USER_KEY_PREFIX}${userId}`;
+}
 
 function validCart(value: unknown): CartLine[] {
   if (!Array.isArray(value)) return [];
@@ -20,77 +24,79 @@ function validCart(value: unknown): CartLine[] {
   return [...quantities].map(([productId, quantity]) => ({ productId, quantity }));
 }
 
-function emptyCarts(): Carts { return { guest: [], users: {} }; }
-
-function parseLegacyCart(raw: string | null): CartLine[] {
+function parseCart(raw: string | null): CartLine[] {
   if (!raw) return [];
   try {
-    const value: unknown = JSON.parse(raw);
-    if (value && typeof value === "object" && !Array.isArray(value) && "items" in value) {
-      return validCart((value as { items: unknown }).items);
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && "items" in parsed) {
+      return validCart((parsed as { items: unknown }).items);
     }
-    return validCart(value);
-  } catch { return []; }
+    return validCart(parsed);
+  } catch {
+    return [];
+  }
 }
 
-function readCarts(): Carts {
+function migrateLegacyCarts() {
+  const raw = window.localStorage.getItem(LEGACY_CARTS_KEY);
+  if (!raw) return;
+
+  let legacy: LegacyCarts;
   try {
-    const raw = window.localStorage.getItem(CARTS_KEY);
-    if (raw) {
-      const value: unknown = JSON.parse(raw);
-      if (value && typeof value === "object" && "guest" in value && "users" in value) {
-        const state = value as { guest: unknown; users: unknown };
-        const users: Record<string, CartLine[]> = {};
-        if (state.users && typeof state.users === "object" && !Array.isArray(state.users)) {
-          for (const [userId, cart] of Object.entries(state.users)) users[userId] = validCart(cart);
-        }
-        return { guest: validCart(state.guest), users };
-      }
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || !("guest" in parsed) || !("users" in parsed)) {
+      window.localStorage.removeItem(LEGACY_CARTS_KEY);
+      return;
     }
+    const state = parsed as Record<string, unknown>;
+    legacy = {
+      guest: state.guest,
+      users: state.users && typeof state.users === "object" && !Array.isArray(state.users)
+        ? state.users as Record<string, unknown>
+        : {},
+    };
+  } catch {
+    window.localStorage.removeItem(LEGACY_CARTS_KEY);
+    return;
+  }
 
-    const carts = emptyCarts();
-    carts.guest = parseLegacyCart(window.localStorage.getItem(GUEST_KEY));
-    for (let index = 0; index < window.localStorage.length; index += 1) {
-      const key = window.localStorage.key(index);
-      if (key?.startsWith(LEGACY_USER_PREFIX)) {
-        const userId = key.slice(LEGACY_USER_PREFIX.length);
-        if (/^\d+$/.test(userId)) carts.users[userId] = parseLegacyCart(window.localStorage.getItem(key));
-      }
+  // Fill only missing per-cart keys. If a write fails midway, the legacy value
+  // stays in place and the next read safely resumes without adding quantities.
+  if (window.localStorage.getItem(GUEST_KEY) === null) {
+    window.localStorage.setItem(GUEST_KEY, JSON.stringify(validCart(legacy.guest)));
+  }
+  for (const [userId, lines] of Object.entries(legacy.users)) {
+    if (!/^\d+$/.test(userId)) continue;
+    const key = `${USER_KEY_PREFIX}${userId}`;
+    if (window.localStorage.getItem(key) === null) {
+      window.localStorage.setItem(key, JSON.stringify(validCart(lines)));
     }
-    return carts;
-  } catch { return emptyCarts(); }
+  }
+  window.localStorage.removeItem(LEGACY_CARTS_KEY);
 }
 
-function writeCarts(carts: Carts) {
-  // One localStorage write makes login merge atomic across guest and account carts.
-  window.localStorage.setItem(CARTS_KEY, JSON.stringify(carts));
-  try {
-    const legacyKeys = [GUEST_KEY];
-    for (let index = 0; index < window.localStorage.length; index += 1) {
-      const key = window.localStorage.key(index);
-      if (key?.startsWith(LEGACY_USER_PREFIX)) legacyKeys.push(key);
-    }
-    for (const key of legacyKeys) window.localStorage.removeItem(key);
-  } catch { /* The canonical cart was saved; stale legacy keys are ignored. */ }
+function read(userId: number | null) {
+  migrateLegacyCarts();
+  return parseCart(window.localStorage.getItem(cartKey(userId)));
 }
 
-function changed() { window.dispatchEvent(new Event(CHANGE_EVENT)); }
+function changed() {
+  window.dispatchEvent(new Event(CHANGE_EVENT));
+}
 
-export function readGuestCart() { return readCarts().guest; }
-export function readUserCart(userId: number) { return readCarts().users[String(userId)] ?? []; }
-export function readCart(userId: number | null) { return userId === null ? readGuestCart() : readUserCart(userId); }
+export function readGuestCart() { return read(null); }
+export function readUserCart(userId: number) { return read(userId); }
+export function readCart(userId: number | null) { return read(userId); }
 
 export function saveCart(userId: number | null, cart: CartLine[]) {
-  const carts = readCarts();
-  if (userId === null) carts.guest = validCart(cart);
-  else carts.users[String(userId)] = validCart(cart);
-  writeCarts(carts);
+  migrateLegacyCarts();
+  window.localStorage.setItem(cartKey(userId), JSON.stringify(validCart(cart)));
   changed();
 }
 
 export function addToCart(userId: number | null, productId: number, quantity: number) {
   if (!Number.isSafeInteger(productId) || productId < 1 || !Number.isSafeInteger(quantity) || quantity < 1) return;
-  const cart = readCart(userId);
+  const cart = read(userId);
   const existing = cart.find((line) => line.productId === productId);
   if (existing) existing.quantity += quantity;
   else cart.push({ productId, quantity });
@@ -99,16 +105,35 @@ export function addToCart(userId: number | null, productId: number, quantity: nu
 
 export function mergeGuestCartIntoUser(userId: number) {
   try {
-    const carts = readCarts();
-    if (carts.guest.length === 0) return true;
-    const merged = new Map((carts.users[String(userId)] ?? []).map((line) => [line.productId, line.quantity]));
-    for (const line of carts.guest) merged.set(line.productId, (merged.get(line.productId) ?? 0) + line.quantity);
-    carts.users[String(userId)] = [...merged].map(([productId, quantity]) => ({ productId, quantity }));
-    carts.guest = [];
-    writeCarts(carts);
+    migrateLegacyCarts();
+    const guestKey = cartKey(null);
+    const userKey = cartKey(userId);
+    const guestRaw = window.localStorage.getItem(guestKey);
+    const guest = parseCart(guestRaw);
+    if (guest.length === 0) return true;
+
+    const previousUserRaw = window.localStorage.getItem(userKey);
+    const previousUser = parseCart(previousUserRaw);
+    const merged = new Map(previousUser.map((line) => [line.productId, line.quantity]));
+    for (const line of guest) merged.set(line.productId, (merged.get(line.productId) ?? 0) + line.quantity);
+
+    // Save the destination before removing the source. If source cleanup fails,
+    // restore the destination so a later retry cannot count the guest cart twice.
+    window.localStorage.setItem(userKey, JSON.stringify(
+      [...merged].map(([productId, quantity]) => ({ productId, quantity })),
+    ));
+    try {
+      window.localStorage.removeItem(guestKey);
+    } catch {
+      if (previousUserRaw === null) window.localStorage.removeItem(userKey);
+      else window.localStorage.setItem(userKey, previousUserRaw);
+      return false;
+    }
     changed();
     return true;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 export function subscribeToCart(listener: () => void) {
