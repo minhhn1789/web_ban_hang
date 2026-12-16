@@ -7,6 +7,7 @@ import { categoryOpenApiPaths, createCategoryRouter } from "./modules/categories
 import { adminAuthOpenApiPaths, createAdminAuthRouter } from "./modules/auth/admin-router.js";
 import { z } from "zod";
 import { createProductRouter, productOpenApiPaths } from "./modules/products.js";
+import { createOrdersRouter, ordersOpenApiPaths } from "./modules/orders.js";
 
 const cacheControl = "no-store";
 const readyBody = { success: true, data: { database: "connected" } } as const;
@@ -64,6 +65,7 @@ export function createApp(db: PrismaClient) {
   app.use("/api/v1/profile", createProfileRouter(db));
   app.use("/api/v1/admin/auth", createAdminAuthRouter(db));
   app.use(createProductRouter(db));
+  app.use(createOrdersRouter(db));
   app.use("/api/v1", createCategoryRouter(db));
   const shippingZonesPath = "/api/v1/shipping-zones";
   app.get(shippingZonesPath, async (_req, res) => {
@@ -127,6 +129,7 @@ export function createApp(db: PrismaClient) {
         ...adminAuthOpenApiPaths(),
         ...categoryOpenApiPaths(),
         ...productOpenApiPaths(),
+        ...ordersOpenApiPaths(),
       },
     };
     app.get("/api/openapi.json", (_req, res) => res.json(spec));

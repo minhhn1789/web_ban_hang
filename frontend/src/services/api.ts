@@ -100,7 +100,7 @@ export async function getCustomerProfile(): Promise<CustomerProfile> {
   return body.data;
 }
 
-export async function updateCustomerProfile(input: ProfileInput, csrfToken: string): Promise<CustomerProfile> {
+async function patchCustomerProfile(input: Partial<ProfileInput>, csrfToken: string): Promise<CustomerProfile> {
   const response = await fetch("/api/v1/profile", {
     method: "PATCH",
     credentials: "same-origin",
@@ -109,6 +109,29 @@ export async function updateCustomerProfile(input: ProfileInput, csrfToken: stri
     body: JSON.stringify(input),
   });
   const body = await readJson(response) as { data: CustomerProfile };
+  return body.data;
+}
+
+export function updateCustomerProfile(input: ProfileInput, csrfToken: string): Promise<CustomerProfile> {
+  return patchCustomerProfile(input, csrfToken);
+}
+
+export async function updateCustomerPhone(phone: string, csrfToken: string): Promise<CustomerProfile> {
+  return patchCustomerProfile({ phone }, csrfToken);
+}
+
+export type OrderPreview = {
+  lines: Array<{ productId: number; code: string; name: string; quantity: number; unitPrice: number; lineTotal: number }>;
+  subtotal: number; shippingFee: number; total: number;
+};
+
+export async function previewOrder(input: { items: Array<{ productId: number; quantity: number }>; zoneId: number }, csrfToken: string): Promise<OrderPreview> {
+  const response = await fetch("/api/v1/orders/preview", {
+    method: "POST", credentials: "same-origin", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify(input),
+  });
+  const body = await readJson(response) as { data: OrderPreview };
   return body.data;
 }
 
