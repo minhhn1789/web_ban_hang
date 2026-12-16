@@ -112,6 +112,31 @@ export async function updateCustomerProfile(input: ProfileInput, csrfToken: stri
   return body.data;
 }
 
+export async function updateCustomerPhone(phone: string, csrfToken: string): Promise<CustomerProfile> {
+  const response = await fetch("/api/v1/profile", {
+    method: "PATCH", credentials: "same-origin", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify({ phone }),
+  });
+  const body = await readJson(response) as { data: CustomerProfile };
+  return body.data;
+}
+
+export type OrderPreview = {
+  lines: Array<{ productId: number; code: string; name: string; quantity: number; unitPrice: number; lineTotal: number }>;
+  subtotal: number; shippingFee: number; total: number;
+};
+
+export async function previewOrder(input: { items: Array<{ productId: number; quantity: number }>; zoneId: number }, csrfToken: string): Promise<OrderPreview> {
+  const response = await fetch("/api/v1/orders/preview", {
+    method: "POST", credentials: "same-origin", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify(input),
+  });
+  const body = await readJson(response) as { data: OrderPreview };
+  return body.data;
+}
+
 export type AdminAuthState = { user: AuthUser | null; csrfToken: string };
 export type Category = { id: number; code: string; name: string; isVisible: boolean };
 export type PublicCategory = Pick<Category, "id" | "code" | "name">;
