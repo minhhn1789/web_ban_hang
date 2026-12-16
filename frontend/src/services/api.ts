@@ -100,7 +100,7 @@ export async function getCustomerProfile(): Promise<CustomerProfile> {
   return body.data;
 }
 
-export async function updateCustomerProfile(input: ProfileInput, csrfToken: string): Promise<CustomerProfile> {
+async function patchCustomerProfile(input: Partial<ProfileInput>, csrfToken: string): Promise<CustomerProfile> {
   const response = await fetch("/api/v1/profile", {
     method: "PATCH",
     credentials: "same-origin",
@@ -112,14 +112,12 @@ export async function updateCustomerProfile(input: ProfileInput, csrfToken: stri
   return body.data;
 }
 
+export function updateCustomerProfile(input: ProfileInput, csrfToken: string): Promise<CustomerProfile> {
+  return patchCustomerProfile(input, csrfToken);
+}
+
 export async function updateCustomerPhone(phone: string, csrfToken: string): Promise<CustomerProfile> {
-  const response = await fetch("/api/v1/profile", {
-    method: "PATCH", credentials: "same-origin", cache: "no-store",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-    body: JSON.stringify({ phone }),
-  });
-  const body = await readJson(response) as { data: CustomerProfile };
-  return body.data;
+  return patchCustomerProfile({ phone }, csrfToken);
 }
 
 export type OrderPreview = {

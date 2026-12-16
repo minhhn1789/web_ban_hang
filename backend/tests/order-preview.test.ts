@@ -96,6 +96,15 @@ describeWithDatabase("xem trước đơn COD NH-18 qua API", () => {
       .send({ items: [{ productId: 1, quantity: 1 }], zoneId: 999999 }).expect(422);
     expect(invalid.body.error.message).toBe("Vui lòng chọn vùng giao hợp lệ.");
     const spec = await request(app!).get("/api/openapi.json").expect(200);
-    expect(spec.body.paths["/api/v1/orders/preview"].post.responses[200].content["application/json"].example.data.total).toBe(1010000);
+    const responses = spec.body.paths["/api/v1/orders/preview"].post.responses;
+    expect(responses[200].content["application/json"].example.data.total).toBe(1010000);
+    expect(responses[403].content["application/json"].examples).toMatchObject({
+      forbidden: { value: { error: { code: "FORBIDDEN" } } },
+      csrfInvalid: { value: { error: { code: "CSRF_INVALID" } } },
+    });
+    expect(responses[409].content["application/json"].examples).toMatchObject({
+      outOfStock: { value: { error: { code: "OUT_OF_STOCK" } } },
+      productUnavailable: { value: { error: { code: "PRODUCT_UNAVAILABLE" } } },
+    });
   });
 });

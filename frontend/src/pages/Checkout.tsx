@@ -5,8 +5,21 @@ import { readCart, subscribeToCart, type CartLine } from "../services/cart";
 import { StoreHeader } from "../layouts/StoreHeader";
 
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
-function localDate(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; }
-function dateBounds() { const today = new Date(); const latest = new Date(today); latest.setDate(latest.getDate() + 30); return { min: localDate(today), max: localDate(latest) }; }
+const storeTimeZone = "Asia/Ho_Chi_Minh";
+const storeDateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: storeTimeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+function storeDate(date: Date) {
+  const parts = Object.fromEntries(storeDateFormatter.formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+function addCalendarDays(date: string, days: number) {
+  const [year, month, day] = date.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + days));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(2, "0")}`;
+}
+function dateBounds() {
+  const min = storeDate(new Date());
+  return { min, max: addCalendarDays(min, 30) };
+}
 
 export function Checkout() {
   const [auth, setAuth] = useState<AuthState | null>(null);

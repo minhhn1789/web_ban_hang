@@ -85,6 +85,10 @@ function response(description: string, schema: z.ZodType, example: unknown) {
   return { description, headers: { "Cache-Control": { required: true, schema: { type: "string", const: "no-store" }, example: "no-store" } }, content: { "application/json": { schema: z.toJSONSchema(schema), example } } };
 }
 
+function responseExamples(description: string, schema: z.ZodType, examples: Record<string, { summary: string; value: unknown }>) {
+  return { description, headers: { "Cache-Control": { required: true, schema: { type: "string", const: "no-store" }, example: "no-store" } }, content: { "application/json": { schema: z.toJSONSchema(schema), examples } } };
+}
+
 export function ordersOpenApiPaths() {
   return { "/api/v1/orders/preview": { post: {
     summary: "Tính trước đơn COD mà không tạo đơn hoặc trừ tồn",
@@ -99,8 +103,14 @@ export function ordersOpenApiPaths() {
     responses: {
       200: response("Tổng đơn hiện tại", previewResponse, { success: true, data: { lines: [{ productId: 1, code: "SP000001", name: "Hồng Ban Mai", quantity: 2, unitPrice: 490000, lineTotal: 980000 }], subtotal: 980000, shippingFee: 30000, total: 1010000 } }),
       401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để tiếp tục.")),
-      403: response("Sai vai trò hoặc CSRF không hợp lệ", apiErrorSchema, error("FORBIDDEN", "Chỉ khách hàng được xem trước đơn hàng.")),
-      409: response("Mẫu ẩn hoặc không đủ tồn", apiErrorSchema, error("OUT_OF_STOCK", "Sản phẩm không đủ số lượng.")),
+      403: responseExamples("Sai vai trò hoặc CSRF không hợp lệ", apiErrorSchema, {
+        forbidden: { summary: "Tài khoản không có quyền khách hàng", value: error("FORBIDDEN", "Chỉ khách hàng được xem trước đơn hàng.") },
+        csrfInvalid: { summary: "CSRF thiếu hoặc sai", value: error("CSRF_INVALID", "Yêu cầu không hợp lệ. Vui lòng tải lại trang và thử lại.") },
+      }),
+      409: responseExamples("Mẫu ẩn hoặc không đủ tồn", apiErrorSchema, {
+        outOfStock: { summary: "Tồn không đủ", value: error("OUT_OF_STOCK", "Sản phẩm không đủ số lượng.", { "items.0.quantity": "Vui lòng giảm số lượng trước khi tiếp tục." }) },
+        productUnavailable: { summary: "Mẫu hoặc danh mục đã ẩn", value: error("PRODUCT_UNAVAILABLE", "Một hoặc nhiều mẫu hoa không còn được bán.", { "items.0.productId": "Mẫu hoa không khả dụng." }) },
+      }),
       422: response("Dữ liệu không hợp lệ", apiErrorSchema, error("VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin.")),
       503: response("Không thể đọc dữ liệu hiện tại", apiErrorSchema, error("DATABASE_UNAVAILABLE", "Không thể tính trước đơn hàng lúc này.")),
     },
