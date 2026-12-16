@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { getAuthState, getCustomerProfile, previewOrder, RequestError, updateCustomerPhone, updateCustomerProfile, type AuthState, type CustomerProfile, type OrderPreview } from "../services/api";
+import { createOrder, getAuthState, getCustomerProfile, previewOrder, RequestError, updateCustomerPhone, updateCustomerProfile, type AuthState, type CustomerProfile, type OrderPreview } from "../services/api";
 import { getShippingZones, type ShippingZone } from "../services/shipping-zones";
-import { readCart, subscribeToCart, type CartLine } from "../services/cart";
+import { readCart, saveCart, subscribeToCart, type CartLine } from "../services/cart";
 import { StoreHeader } from "../layouts/StoreHeader";
 
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
@@ -41,6 +41,7 @@ export function Checkout() {
   const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [ordering, setOrdering] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -107,6 +108,26 @@ export function Checkout() {
     if (value) void refreshPreview(value);
   }
 
+  async function placeOrder() {
+    if (!auth?.user || !preview || invalidDate || !zoneId) return;
+    setOrdering(true); setError(""); setSuccess("");
+    try {
+      const keyName = `nha-hoa:order-key:${auth.user.id}`;
+      let key = window.sessionStorage.getItem(keyName);
+      if (!key) { key = crypto.randomUUID(); window.sessionStorage.setItem(keyName, key); }
+      const order = await createOrder({
+        items: preview.lines.map((line) => ({ productId: line.productId, quantity: line.quantity, expectedUnitPrice: line.unitPrice })),
+        zoneId: Number(zoneId), expectedShippingFee: preview.shippingFee, expectedTotal: preview.total,
+        recipientName, recipientPhone, address, deliveryDate, cardMessage, shopNote, paymentMethod: "COD",
+      }, key, auth.csrfToken);
+      saveCart(auth.user.id, []);
+      window.sessionStorage.removeItem(keyName);
+      window.location.assign(`/orders/${order.id}/success`);
+    } catch (cause) {
+      setError(cause instanceof RequestError ? cause.message : "Chưa thể đặt đơn. Giỏ hàng được giữ lại để bạn thử lại.");
+    } finally { setOrdering(false); }
+  }
+
   const bounds = dateBounds();
   const invalidDate = !!deliveryDate && (deliveryDate < bounds.min || deliveryDate > bounds.max);
   const emptyCart = !loading && cart.length === 0;
@@ -147,6 +168,7 @@ export function Checkout() {
           {preview ? <>
             <ul className="mt-5 divide-y divide-[#253d31]/10">{preview.lines.map((line) => <li key={line.productId} className="flex justify-between gap-4 py-3 text-sm"><span>{line.name} × {line.quantity}<small className="block text-[#69786f]">{money.format(line.unitPrice)} / bó</small></span><strong>{money.format(line.lineTotal)}</strong></li>)}</ul>
             <dl className="mt-4 space-y-3 border-t border-[#253d31]/10 pt-4 text-sm"><div className="flex justify-between"><dt>Tiền hoa</dt><dd>{money.format(preview.subtotal)}</dd></div><div className="flex justify-between"><dt>Phí giao</dt><dd>{money.format(preview.shippingFee)}</dd></div><div className="flex justify-between border-t pt-3 text-base font-semibold"><dt>Tổng COD người nhận trả</dt><dd>{money.format(preview.total)}</dd></div></dl>
+            <button type="button" onClick={() => void placeOrder()} disabled={ordering || previewing || invalidDate} className="mt-6 min-h-12 w-full rounded-full bg-[#a25360] px-6 text-sm font-medium text-white disabled:opacity-50">{ordering ? "Đang xác nhận đơn…" : "Đặt hàng · Thanh toán COD"}</button>
           </> : <p className="mt-5 text-sm text-[#69786f]">Chọn vùng giao và cập nhật tạm tính để xem giá hiện tại.</p>}
           {previewing && <p role="status" className="mt-4 text-sm">Đang lấy giá và tồn mới nhất…</p>}
           {error && <p role="alert" className="mt-4 text-sm text-[#a25360]">{error}</p>}
