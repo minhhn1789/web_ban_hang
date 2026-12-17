@@ -14,6 +14,18 @@ enum UserRole {
   @@map("user_role")
 }
 
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  SHIPPING
+  COMPLETED
+  CANCELLED
+  DELIVERY_FAILED
+  CLOSED_FAILED
+
+  @@map("order_status")
+}
+
 model User {
   id           Int      @id @default(autoincrement())
   fullName     String   @map("full_name") @db.VarChar(100)
@@ -25,6 +37,8 @@ model User {
   defaultZoneId Int?           @map("default_zone_id")
   defaultZone   ShippingZone?  @relation("UserDefaultZone", fields: [defaultZoneId], references: [id], onDelete: Restrict)
   sessions     Session[]
+  orders       Order[]
+  orderHistory OrderStatusHistory[]
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -51,6 +65,7 @@ model ShippingZone {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   defaultUsers User[]   @relation("UserDefaultZone")
+  orders       Order[]
 
   @@map("shipping_zones")
 }
@@ -78,10 +93,79 @@ model Product {
   isVisible   Boolean  @default(true) @map("is_visible")
   isFeatured  Boolean  @default(false) @map("is_featured")
   version     Int      @default(1)
+  orderItems  OrderItem[]
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([categoryId])
   @@index([createdAt])
   @@map("products")
+}
+
+model Order {
+  id             Int       @id @default(autoincrement())
+  userId         Int       @map("user_id")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  zoneId         Int       @map("zone_id")
+  zone           ShippingZone @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  zoneCode       String    @map("zone_code") @db.VarChar(2)
+  buyerName      String    @map("buyer_name") @db.VarChar(100)
+  buyerPhone     String    @map("buyer_phone") @db.VarChar(10)
+  recipientName  String    @map("recipient_name") @db.VarChar(100)
+  recipientPhone String    @map("recipient_phone") @db.VarChar(10)
+  address        String    @db.VarChar(255)
+  deliveryDate   DateTime  @map("delivery_date") @db.Date
+  cardMessage    String?   @map("card_message") @db.VarChar(500)
+  shopNote       String?   @map("shop_note") @db.VarChar(500)
+  paymentMethod  String    @default("COD") @map("payment_method") @db.VarChar(10)
+  subtotal       Int
+  shippingFee    Int       @map("shipping_fee")
+  total          Int
+  status         OrderStatus @default(PENDING)
+  paidAt         DateTime? @map("paid_at") @db.Timestamptz(6)
+  idempotencyKey String    @map("idempotency_key") @db.VarChar(100)
+  requestHash    String    @map("request_hash") @db.Char(64)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  items          OrderItem[]
+  history        OrderStatusHistory[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status, deliveryDate])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id          Int     @id @default(autoincrement())
+  orderId     Int     @map("order_id")
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   Int     @map("product_id")
+  product     Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productCode String  @map("product_code") @db.VarChar(20)
+  productName String  @map("product_name") @db.VarChar(150)
+  unitPrice   Int     @map("unit_price")
+  quantity    Int
+  lineTotal   Int     @map("line_total")
+
+  @@unique([orderId, productId])
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id           Int         @id @default(autoincrement())
+  orderId      Int         @map("order_id")
+  order        Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actorId      Int         @map("actor_id")
+  actor        User        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  fromStatus   OrderStatus? @map("from_status")
+  toStatus     OrderStatus @map("to_status")
+  reason       String?     @db.VarChar(500)
+  internalNote String?     @map("internal_note") @db.VarChar(500)
+  restocked    Boolean?
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([orderId, createdAt, id])
+  @@map("order_status_history")
 }
