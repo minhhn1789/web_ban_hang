@@ -216,7 +216,7 @@ export async function patchAdminOrderRecipient(id: number, input: { expectedStat
   const body = await readJson(response) as { data: AdminOrder };
   return body.data;
 }
-export async function patchAdminOrderStatus(id: number, input: { expectedStatus: "PENDING" | "PROCESSING" | "SHIPPING" | "DELIVERY_FAILED"; status: "PROCESSING" | "SHIPPING" | "CANCELLED" | "COMPLETED" | "DELIVERY_FAILED"; reason?: string; internalNote?: string; paidConfirmed?: true }, csrfToken: string): Promise<AdminOrder> {
+export async function patchAdminOrderStatus(id: number, input: { expectedStatus: "PENDING" | "PROCESSING" | "SHIPPING" | "DELIVERY_FAILED"; status: "PROCESSING" | "SHIPPING" | "CANCELLED" | "COMPLETED" | "DELIVERY_FAILED" | "CLOSED_FAILED"; reason?: string; internalNote?: string; paidConfirmed?: true; restock?: boolean }, csrfToken: string): Promise<AdminOrder> {
   const response = await fetch(`/api/v1/admin/orders/${id}/status`, { method: "PATCH", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify(input) });
   const body = await readJson(response) as { data: AdminOrder };
   return body.data;
