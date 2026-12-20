@@ -219,10 +219,15 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     expect(unconfirmed.status).toBe("SHIPPING");
     expect(unconfirmed.paidAt).toBeNull();
     expect(await db!.orderStatusHistory.count({ where: { orderId: unconfirmed.id, toStatus: "COMPLETED" } })).toBe(0);
+    const unconfirmedDetail = await staff.client.get(`/api/v1/admin/orders/${unconfirmed.id}`).expect(200);
+    expect(unconfirmedDetail.body.data.paidAt).toBeNull();
+    expect(unconfirmedDetail.body.data.history.some((event: { status: string }) => event.status === "COMPLETED")).toBe(false);
 
     const completed = await staff.client.patch(endpoint).set(headers).send({ expectedStatus: "SHIPPING", status: "COMPLETED", paidConfirmed: true }).expect(200);
     expect(completed.body.data.status).toBe("COMPLETED");
     expect(completed.body.data.total).toBe(490000 + zone.fee);
+    expect(completed.body.data.paidAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(completed.body.data.history.at(-1)).toMatchObject({ status: "COMPLETED", fromStatus: "SHIPPING" });
     const paid = await db!.order.findUniqueOrThrow({ where: { id: created.body.data.id } });
     expect(paid.paidAt).toBeInstanceOf(Date);
     const completionHistory = await db!.orderStatusHistory.findMany({ where: { orderId: paid.id, toStatus: "COMPLETED" } });
