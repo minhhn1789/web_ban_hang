@@ -76,3 +76,20 @@ test("a normal cart order still removes only its purchased quantities", () => {
     { productId: 41, quantity: 2 }, { productId: 52, quantity: 2 },
   ]);
 });
+
+test("Buy Now is refused while a cart order attempt is unresolved and leaves the cart untouched", () => {
+  const cart = [{ productId: 41, quantity: 3 }, { productId: 52, quantity: 2 }];
+  localStorage.setItem("nha-hoa:cart:user:7", JSON.stringify(cart));
+  sessionStorage.setItem("nha-hoa:order-attempt:7", JSON.stringify({
+    key: "attempt-1",
+    input: { items: [{ productId: 41, quantity: 1 }] },
+    preview: { lines: [{ productId: 41, quantity: 1 }] },
+    source: "cart",
+  }));
+
+  const started = saveBuyNowIntent({ productId: 52, quantity: 1 }, 7);
+
+  assert.equal(started, false);
+  assert.equal(readBuyNowIntent(), null);
+  assert.equal(localStorage.getItem("nha-hoa:cart:user:7"), JSON.stringify(cart));
+});

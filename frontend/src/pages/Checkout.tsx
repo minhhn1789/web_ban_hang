@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createOrder, getAuthState, getCustomerProfile, previewOrder, RequestError, updateCustomerPhone, updateCustomerProfile, type AuthState, type CreateOrderInput, type CustomerProfile, type OrderPreview } from "../services/api";
 import { getShippingZones, type ShippingZone } from "../services/shipping-zones";
 import { readCart, saveCart, subscribeToCart, type CartLine } from "../services/cart";
-import { clearBuyNowIntent, readBuyNowIntent } from "../services/buy-now";
+import { clearBuyNowIntent, pendingAttemptKey, readBuyNowIntent } from "../services/buy-now";
 import { cartAfterOrder, selectCheckoutItems, type CheckoutSource } from "../services/checkout-items";
 import { StoreHeader } from "../layouts/StoreHeader";
 
@@ -26,7 +26,6 @@ function dateBounds() {
 type PendingOrderAttempt = { key: string; input: CreateOrderInput; preview: OrderPreview; source: CheckoutSource };
 type PriceReconfirmation = { previous: OrderPreview; current: OrderPreview; shippingFeeBefore: number };
 
-function pendingAttemptKey(userId: number) { return `nha-hoa:order-attempt:${userId}`; }
 function readPendingAttempt(userId: number): PendingOrderAttempt | null {
   try {
     const stored = window.sessionStorage.getItem(pendingAttemptKey(userId));
@@ -167,9 +166,8 @@ export function Checkout() {
       const order = await createOrder(attempt.input, attempt.key, auth.csrfToken);
       if (attempt.source === "cart") {
         saveCart(auth.user.id, cartAfterOrder(attempt.source, readCart(auth.user.id), attempt.input.items));
-      } else {
-        clearBuyNowIntent();
       }
+      clearBuyNowIntent();
       clearPendingAttempt(auth.user.id);
       setPendingAttempt(null);
       window.location.assign(`/orders/${order.id}/success`);

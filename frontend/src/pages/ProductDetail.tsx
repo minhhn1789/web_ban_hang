@@ -20,6 +20,7 @@ export function ProductDetail({ productId }: { productId: number }) {
   const [notFound, setNotFound] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [cartMessage, setCartMessage] = useState("");
+  const [resumeCheckout, setResumeCheckout] = useState(false);
   const [cartIdentityReady, setCartIdentityReady] = useState(false);
 
   async function load(signal?: AbortSignal) {
@@ -77,15 +78,22 @@ export function ProductDetail({ productId }: { productId: number }) {
             }} className="min-h-12 rounded-full bg-[#253d31] px-5 text-sm font-medium text-white transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60">Thêm vào giỏ</button>
             <button type="button" disabled={soldOut || !cartIdentityReady} onClick={async () => {
               try {
-                saveBuyNowIntent({ productId: product.id, quantity });
                 const state = await getAuthState();
+                const userId = state.user?.role === "CUSTOMER" ? state.user.id : null;
+                if (!saveBuyNowIntent({ productId: product.id, quantity }, userId)) {
+                  setResumeCheckout(true);
+                  setCartMessage("Bạn đang có lần gửi đơn chưa rõ kết quả. Hãy tiếp tục thanh toán trước khi mua mẫu khác.");
+                  return;
+                }
+                setResumeCheckout(false);
                 window.location.assign(state.user?.role === "CUSTOMER" ? "/checkout" : "/login?next=%2Fcheckout");
               } catch {
+                setResumeCheckout(false);
                 setCartMessage("Không thể bắt đầu mua ngay. Vui lòng thử lại.");
               }
             }} className="min-h-12 rounded-full border border-[#253d31]/30 px-5 text-sm font-medium transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60">Mua ngay</button>
           </div>
-          <p className="mt-3 text-xs text-[#69786f]" role="status">{cartMessage || (soldOut ? "Mẫu hoa hiện đã hết hàng." : "Giá và tình trạng được cập nhật khi xem giỏ hàng.")}</p>
+          <p className="mt-3 text-xs text-[#69786f]" role="status">{cartMessage || (soldOut ? "Mẫu hoa hiện đã hết hàng." : "Giá và tình trạng được cập nhật khi xem giỏ hàng.")}{resumeCheckout && <> <a className="font-medium underline" href="/checkout">Tiếp tục thanh toán</a></>}</p>
         </div>
       </div>
     </section>
