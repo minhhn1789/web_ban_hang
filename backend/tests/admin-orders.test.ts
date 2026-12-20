@@ -74,4 +74,22 @@ describeWithDatabase("tra cứu đơn quản trị NH-23", () => {
     expect(toShipping.body.data.history.map((event: { status: string }) => event.status)).toEqual(["PENDING", "PROCESSING", "SHIPPING"]);
     expect(toShipping.body.data.history[2]).toMatchObject({ actor: { role: "ADMIN" }, internalNote: "Bàn giao đơn cho nhân viên giao." });
   });
+
+  test("admin sửa người nhận trong cùng vùng khi đơn còn PENDING", async () => {
+    const email = `${prefix}${randomUUID()}@example.test`;
+    const customer = await db!.user.create({ data: { fullName: "Khách Sửa Nhận", email, phone: "0900000000", passwordHash: await argon2.hash(password), role: "CUSTOMER" } });
+    const zone = await db!.shippingZone.findUniqueOrThrow({ where: { code: "LC" } });
+    const order = await db!.order.create({ data: { userId: customer.id, zoneId: zone.id, zoneCode: zone.code, buyerName: customer.fullName, buyerPhone: customer.phone!, recipientName: "Người nhận cũ", recipientPhone: "0911111111", address: "Địa chỉ ban đầu", deliveryDate: new Date("2026-12-20T00:00:00Z"), paymentMethod: "COD", subtotal: 490000, shippingFee: zone.fee, total: 490000 + zone.fee, idempotencyKey: randomUUID(), requestHash: "c".repeat(64) } });
+    const { client, csrfToken } = await admin();
+    const updated = await client.patch(`/api/v1/admin/orders/${order.id}/recipient`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ expectedStatus: "PENDING", recipientName: "Người nhận mới", recipientPhone: "0987654321", address: "Địa chỉ mới" }).expect(200);
+    expect(updated.body.data).toMatchObject({ recipientName: "Người nhận mới", recipientPhone: "0987654321", address: "Địa chỉ mới", zoneCode: "LC" });
+    expect(await db!.user.findUniqueOrThrow({ where: { id: customer.id } })).toMatchObject({ fullName: customer.fullName, phone: customer.phone });
+    await client.patch(`/api/v1/admin/orders/${order.id}/recipient`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ expectedStatus: "PENDING", recipientName: "Người nhận mới", recipientPhone: "0987654321", address: "Địa chỉ mới", zoneId: 999 }).expect(422);
+    await client.patch(`/api/v1/admin/orders/${order.id}/recipient`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ expectedStatus: "PROCESSING", recipientName: "Sai trạng thái", recipientPhone: "0987654321", address: "Địa chỉ đã đổi" }).expect(409);
+    await client.patch(`/api/v1/admin/orders/${order.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ expectedStatus: "PENDING", status: "PROCESSING" }).expect(200);
+    const processingUpdate = await client.patch(`/api/v1/admin/orders/${order.id}/recipient`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ expectedStatus: "PROCESSING", recipientName: "Người nhận đã xử lý", recipientPhone: "0987654321", address: "Địa chỉ đã xử lý" }).expect(200);
+    expect(processingUpdate.body.data).toMatchObject({ recipientName: "Người nhận đã xử lý", recipientPhone: "0987654321", address: "Địa chỉ đã xử lý", zoneCode: "LC" });
+    await client.patch(`/api/v1/admin/orders/${order.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ expectedStatus: "PROCESSING", status: "SHIPPING" }).expect(200);
+    await client.patch(`/api/v1/admin/orders/${order.id}/recipient`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ expectedStatus: "PROCESSING", recipientName: "Không sửa sau giao", recipientPhone: "0987654321", address: "Địa chỉ không đổi" }).expect(409);
+  });
 });

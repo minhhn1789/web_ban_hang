@@ -18,6 +18,7 @@ const error = (code: string, message: string) => ({ success: false, error: { cod
 const summarySchema = z.strictObject({ id: z.number().int(), code: z.string(), status: z.string(), createdAt: z.string().datetime(), deliveryDate: z.string(), buyerName: z.string(), buyerPhone: z.string(), recipientName: z.string(), recipientPhone: z.string(), total: z.number().int() });
 const detailSchema = summarySchema.extend({ address: z.string(), zoneCode: z.string(), cardMessage: z.string().nullable(), shopNote: z.string().nullable(), paymentMethod: z.string(), subtotal: z.number().int(), shippingFee: z.number().int(), lines: z.array(z.strictObject({ productId: z.number().int(), code: z.string(), name: z.string(), quantity: z.number().int(), unitPrice: z.number().int(), lineTotal: z.number().int() })), history: z.array(z.strictObject({ status: z.string(), fromStatus: z.string().nullable(), createdAt: z.string().datetime(), actor: z.strictObject({ id: z.number().int(), fullName: z.string(), role: z.string() }), reason: z.string().nullable(), internalNote: z.string().nullable(), restocked: z.boolean().nullable() })) });
 const statusTransitionSchema = z.strictObject({ expectedStatus: z.enum(["PENDING", "PROCESSING"]), status: z.enum(["PROCESSING", "SHIPPING", "CANCELLED"]), reason: z.string().trim().max(500).optional(), internalNote: z.string().trim().max(500).optional() });
+const recipientUpdateSchema = z.strictObject({ expectedStatus: z.enum(["PENDING", "PROCESSING"]), recipientName: z.string().trim().min(2).max(100), recipientPhone: z.string().regex(/^0\d{9}$/, "Số điện thoại gồm 10 chữ số và bắt đầu bằng 0."), address: z.string().trim().min(5).max(255) });
 const orderDetailInclude = { items: { orderBy: { id: "asc" } }, history: { include: { actor: { select: { id: true, fullName: true, role: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } satisfies Prisma.OrderInclude;
 type AdminOrderDetail = Prisma.OrderGetPayload<{ include: typeof orderDetailInclude }>;
 function formatSummary(order: { id: number; status: string; createdAt: Date; deliveryDate: Date; buyerName: string; buyerPhone: string; recipientName: string; recipientPhone: string; total: number }) {
@@ -28,6 +29,7 @@ function formatDetail(order: AdminOrderDetail) {
 }
 const errorSchema = z.strictObject({ success: z.literal(false), error: z.strictObject({ code: z.string(), message: z.string() }) });
 const errorResponse = (description: string, code: string, message: string) => ({ description, content: { "application/json": { schema: z.toJSONSchema(errorSchema), example: error(code, message) } } });
+const errorResponseExamples = (description: string, examples: Record<string, { summary: string; value: ReturnType<typeof error> }>) => ({ description, content: { "application/json": { schema: z.toJSONSchema(errorSchema), examples } } });
 const sessionParameter = { in: "cookie", name: "NH_SESSION", required: true, schema: { type: "string" } };
 
 export function createAdminOrdersRouter(db: PrismaClient) {
@@ -87,6 +89,27 @@ export function createAdminOrdersRouter(db: PrismaClient) {
       res.json(z.strictObject({ success: z.literal(true), data: detailSchema }).parse({ success: true, data: formatDetail(order) }));
     } catch { res.status(503).json(error("DATABASE_UNAVAILABLE", "Không thể cập nhật trạng thái đơn hàng lúc này.")); }
   });
+  router.patch("/api/v1/admin/orders/:id/recipient", async (req, res) => {
+    if (!validateCsrf(req, res, true)) return;
+    const id = z.coerce.number().int().positive().safeParse(req.params.id);
+    if (!id.success) { res.status(404).json(error("NOT_FOUND", "Không tìm thấy đơn hàng.")); return; }
+    const body = recipientUpdateSchema.safeParse(req.body);
+    if (!body.success) { res.status(422).json(error("VALIDATION_ERROR", "Thông tin người nhận không hợp lệ.")); return; }
+    try {
+      const updated = await db.order.updateMany({
+        where: { id: id.data, status: body.data.expectedStatus },
+        data: { recipientName: body.data.recipientName, recipientPhone: body.data.recipientPhone, address: body.data.address },
+      });
+      if (updated.count !== 1) {
+        const exists = await db.order.findUnique({ where: { id: id.data }, select: { id: true } });
+        res.status(exists ? 409 : 404).json(error(exists ? "STALE_ORDER" : "NOT_FOUND", exists ? "Đơn hàng đã chuyển trạng thái. Vui lòng tải lại." : "Không tìm thấy đơn hàng."));
+        return;
+      }
+      const order = await db.order.findUnique({ where: { id: id.data }, include: orderDetailInclude });
+      if (!order) { res.status(404).json(error("NOT_FOUND", "Không tìm thấy đơn hàng.")); return; }
+      res.json(z.strictObject({ success: z.literal(true), data: detailSchema }).parse({ success: true, data: formatDetail(order) }));
+    } catch { res.status(503).json(error("DATABASE_UNAVAILABLE", "Không thể cập nhật người nhận lúc này.")); }
+  });
   return router;
 }
 
@@ -112,6 +135,10 @@ export function adminOrdersOpenApiPaths() {
       409: responseExamples("Trạng thái cũ hoặc bước chuyển không hợp lệ", errorSchema, { staleOrder: { summary: "Đơn đã thay đổi", value: error("STALE_ORDER", "Đơn hàng đã thay đổi. Vui lòng tải lại.") }, invalidTransition: { summary: "Bước chuyển không hợp lệ", value: error("INVALID_TRANSITION", "Không thể chuyển sang trạng thái đã chọn.") } }),
       422: { description: "Thông tin không hợp lệ", content: { "application/json": { schema: z.toJSONSchema(errorSchema), example: error("VALIDATION_ERROR", "Thông tin chuyển trạng thái không hợp lệ.") } } },
       503: { description: "Cơ sở dữ liệu không khả dụng", content: { "application/json": { schema: z.toJSONSchema(errorSchema), example: error("DATABASE_UNAVAILABLE", "Không thể cập nhật trạng thái đơn hàng lúc này.") } } },
+    } } },
+    "/api/v1/admin/orders/{id}/recipient": { patch: { summary: "Sửa người nhận trước giao", description: "Chỉ cập nhật khi trạng thái hiện tại khớp expectedStatus là PENDING hoặc PROCESSING. Không thay vùng, sản phẩm, giá hoặc hồ sơ khách.", parameters: [...authParams, { in: "cookie", name: "NH_ADMIN_CSRF", required: true, schema: { type: "string" } }, { in: "path", name: "id", required: true, schema: { type: "integer", minimum: 1 } }, { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } }, { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } }], requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(recipientUpdateSchema), example: { expectedStatus: "PENDING", recipientName: "Người nhận mới", recipientPhone: "0987654321", address: "12 Đường Hoa mới" } } } }, responses: {
+      200: { description: "Đơn đã cập nhật người nhận", content: { "application/json": { schema: z.toJSONSchema(z.strictObject({ success: z.literal(true), data: detailSchema })) } } },
+      401: errorResponse("Chưa đăng nhập", "UNAUTHENTICATED", "Vui lòng đăng nhập quản trị."), 403: errorResponseExamples("Không đủ quyền hoặc CSRF sai", { forbidden: { summary: "Không đủ quyền", value: error("FORBIDDEN", "Bạn không có quyền quản trị.") }, csrfInvalid: { summary: "CSRF thiếu hoặc sai", value: error("CSRF_INVALID", "Yêu cầu không hợp lệ. Vui lòng tải lại trang và thử lại.") } }), 404: errorResponse("Không tìm thấy đơn", "NOT_FOUND", "Không tìm thấy đơn hàng."), 409: errorResponse("Trạng thái đã đổi", "STALE_ORDER", "Đơn hàng đã chuyển trạng thái. Vui lòng tải lại."), 422: errorResponse("Dữ liệu người nhận không hợp lệ", "VALIDATION_ERROR", "Thông tin người nhận không hợp lệ."), 503: errorResponse("Cơ sở dữ liệu không khả dụng", "DATABASE_UNAVAILABLE", "Không thể cập nhật người nhận lúc này."),
     } } },
   };
 }
