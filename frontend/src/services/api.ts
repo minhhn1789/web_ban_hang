@@ -190,6 +190,11 @@ export async function getAdminOrder(id: number): Promise<AdminOrder> {
   const body = await readJson(response) as { data: AdminOrder };
   return body.data;
 }
+export async function patchAdminOrderStatus(id: number, input: { expectedStatus: "PENDING" | "PROCESSING"; status: "PROCESSING" | "SHIPPING"; internalNote?: string }, csrfToken: string): Promise<AdminOrder> {
+  const response = await fetch(`/api/v1/admin/orders/${id}/status`, { method: "PATCH", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify(input) });
+  const body = await readJson(response) as { data: AdminOrder };
+  return body.data;
+}
 export type Category = { id: number; code: string; name: string; isVisible: boolean };
 export type PublicCategory = Pick<Category, "id" | "code" | "name">;
 export type CategoryPage = { items: Category[]; page: number; pageSize: number; total: number; totalPages: number };

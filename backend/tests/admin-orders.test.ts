@@ -59,5 +59,18 @@ describeWithDatabase("tra cứu đơn quản trị NH-23", () => {
     const customerClient = request.agent(app!); const csrf = (await customerClient.get("/api/v1/auth/me").expect(200)).body.data.csrfToken as string;
     await customerClient.post("/api/v1/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).send({ email, password }).expect(200);
     await customerClient.get("/api/v1/admin/orders").expect(403);
+    await customerClient.patch(`/api/v1/admin/orders/${order.id}/status`).send({ expectedStatus: "PENDING", status: "PROCESSING" }).expect(403);
+
+    await client.patch(`/api/v1/admin/orders/${order.id}/status`).send({ expectedStatus: "PENDING", status: "SHIPPING" }).expect(409);
+    const secondAdmin = await admin();
+    const transitions = await Promise.all([
+      client.patch(`/api/v1/admin/orders/${order.id}/status`).send({ expectedStatus: "PENDING", status: "PROCESSING" }),
+      secondAdmin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ expectedStatus: "PENDING", status: "PROCESSING" }),
+    ]);
+    expect(transitions.map((response) => response.status).sort()).toEqual([200, 409]);
+    const toShipping = await client.patch(`/api/v1/admin/orders/${order.id}/status`).send({ expectedStatus: "PROCESSING", status: "SHIPPING", internalNote: "Bàn giao đơn cho nhân viên giao." }).expect(200);
+    expect(toShipping.body.data.status).toBe("SHIPPING");
+    expect(toShipping.body.data.history.map((event: { status: string }) => event.status)).toEqual(["PENDING", "PROCESSING", "SHIPPING"]);
+    expect(toShipping.body.data.history[2]).toMatchObject({ actor: { role: "ADMIN" }, internalNote: "Bàn giao đơn cho nhân viên giao." });
   });
 });
