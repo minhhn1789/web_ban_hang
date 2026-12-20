@@ -175,6 +175,21 @@ export async function getCustomerOrders(page = 1): Promise<CustomerOrderPage> {
 }
 
 export type AdminAuthState = { user: AuthUser | null; csrfToken: string };
+export type AdminOrderSummary = { id: number; code: string; status: string; createdAt: string; deliveryDate: string; buyerName: string; buyerPhone: string; recipientName: string; recipientPhone: string; total: number };
+export type AdminOrder = AdminOrderSummary & { address: string; zoneCode: string; cardMessage: string | null; shopNote: string | null; paymentMethod: string; subtotal: number; shippingFee: number; lines: Array<{ productId: number; code: string; name: string; quantity: number; unitPrice: number; lineTotal: number }>; history: Array<{ status: string; fromStatus: string | null; createdAt: string; actor: { id: number; fullName: string; role: string }; reason: string | null; internalNote: string | null; restocked: boolean | null }> };
+export type AdminOrderPage = { items: AdminOrderSummary[]; page: number; pageSize: number; total: number; totalPages: number };
+export async function getAdminOrders(input: { q?: string; status?: string; orderedDate?: string; deliveryDate?: string; page: number }): Promise<AdminOrderPage> {
+  const params = new URLSearchParams({ page: String(input.page) });
+  for (const key of ["q", "status", "orderedDate", "deliveryDate"] as const) if (input[key]) params.set(key, input[key]!);
+  const response = await fetch(`/api/v1/admin/orders?${params}`, { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: AdminOrderSummary[]; meta: Omit<AdminOrderPage, "items"> };
+  return { items: body.data, ...body.meta };
+}
+export async function getAdminOrder(id: number): Promise<AdminOrder> {
+  const response = await fetch(`/api/v1/admin/orders/${id}`, { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: AdminOrder };
+  return body.data;
+}
 export type Category = { id: number; code: string; name: string; isVisible: boolean };
 export type PublicCategory = Pick<Category, "id" | "code" | "name">;
 export type CategoryPage = { items: Category[]; page: number; pageSize: number; total: number; totalPages: number };
