@@ -117,6 +117,27 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     await b.client.get(`/api/v1/orders/${created.body.data.id}`).expect(404);
   });
 
+  test("lịch sử chỉ trả tóm tắt đơn của phiên khách, còn chi tiết không lộ lý do nội bộ", async () => {
+    const { products, zone } = await fixtures([3]); const a = await customer(); const b = await customer();
+    const payload = body(products, zone.id, zone.fee);
+    const created = await submit(a.client, a.csrf, randomUUID(), payload).expect(201);
+    const history = await a.client.get("/api/v1/orders?page=1").expect(200);
+    expect(history.body.data).toHaveLength(1);
+    expect(history.body.data[0]).toMatchObject({ id: created.body.data.id, code: created.body.data.code, status: "PENDING", deliveryDate: payload.deliveryDate, total: payload.expectedTotal });
+    expect(history.body.data[0]).not.toHaveProperty("shopNote");
+    expect(history.body.meta).toMatchObject({ page: 1, pageSize: 10, total: 1, totalPages: 1 });
+    await a.client.get("/api/v1/orders?page=2").expect(200).expect(({ body }) => {
+      expect(body.data).toEqual([]);
+      expect(body.meta).toMatchObject({ page: 2, totalPages: 1 });
+    });
+    await a.client.get("/api/v1/orders?page=0").expect(422);
+    const detail = await a.client.get(`/api/v1/orders/${created.body.data.id}`).expect(200);
+    expect(detail.body.data.history[0]).toMatchObject({ status: "PENDING" });
+    expect(detail.body.data.history[0]).not.toHaveProperty("reason");
+    expect(detail.body.data.history[0]).not.toHaveProperty("internalNote");
+    await b.client.get(`/api/v1/orders/${created.body.data.id}`).expect(404);
+  });
+
   test("từ chối cùng sản phẩm có giá preview không nhất quán", async () => {
     const { products, zone } = await fixtures([4]); const { client, csrf } = await customer();
     const payload = body(products, zone.id, zone.fee);
