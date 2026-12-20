@@ -87,8 +87,8 @@ Mọi danh sách quản trị phân trang nhận page, trả 10 dòng và meta. 
 | PATCH /admin/orders/:id/recipient | expectedStatus,recipientName,recipientPhone,address → chi tiết mới. Chỉ cập nhật nguyên tử khi expectedStatus khớp PENDING hoặc PROCESSING hiện tại; cấm đổi vùng. |
 | GET /admin/customers | q (tên, email, điện thoại),registeredDate,page → id,fullName,email,phone,createdAt |
 | GET /admin/customers/:id | page → hồ sơ khách và lịch sử đơn phân trang |
-| GET /admin/shipping-zones | → id,code,fee |
-| PATCH /admin/shipping-zones/:id | fee → vùng đã sửa |
+| GET /admin/shipping-zones | → ba vùng FL, LC, TL theo thứ tự, mỗi vùng gồm id,code,fee |
+| PATCH /admin/shipping-zones/:id | ADMIN + CSRF riêng và Origin cùng nguồn; chỉ nhận `{fee}` là số nguyên không âm trong giới hạn PostgreSQL `Int`. Không thể đổi mã hoặc thêm/xóa vùng. Phí mới chỉ áp dụng vào đơn tạo sau khi lưu; đơn đã chốt giữ phí đã lưu. |
 
 Ảnh mẫu đã xử lý được phục vụ tại `GET /images/{imageKey}` với MIME `image/webp`. Máy chủ chỉ trả tệp có khóa đang được tham chiếu từ sản phẩm. Nếu ghi sản phẩm thất bại sau khi ghi ảnh, máy chủ xóa tệp mới.
 
