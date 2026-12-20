@@ -28,6 +28,7 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:?Thiếu SESSION_SECRET}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?Thiếu ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Thiếu ADMIN_PASSWORD}
+      DEMO_CUSTOMER_PASSWORD: ${DEMO_CUSTOMER_PASSWORD:-HoaDemo!2026}
     # The API is reachable only from the Compose network through Vite.
     # This keeps direct host callers from spoofing X-Forwarded-For.
     volumes:
@@ -45,6 +46,17 @@ services:
     volumes:
       - ./frontend/src:/app/src:ro
       - ./frontend/index.html:/app/index.html:ro
+
+  adminer:
+    image: adminer:5.4.1
+    profiles: [tools]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "127.0.0.1:8080:8080"
 
 volumes:
   postgres_data:
