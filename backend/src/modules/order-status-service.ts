@@ -3,7 +3,8 @@ import type { OrderStatus, PrismaClient } from "@prisma/client";
 const allowedTransitions: Partial<Record<OrderStatus, readonly OrderStatus[]>> = {
   PENDING: ["PROCESSING", "CANCELLED"],
   PROCESSING: ["SHIPPING", "CANCELLED"],
-  SHIPPING: ["COMPLETED"],
+  SHIPPING: ["COMPLETED", "DELIVERY_FAILED"],
+  DELIVERY_FAILED: ["SHIPPING"],
 };
 
 export type TransitionOrderStatusInput = {
@@ -29,6 +30,9 @@ export async function transitionOrderStatus(
     return { ok: false, kind: "INVALID_TRANSITION" };
   }
   if (input.status === "COMPLETED" && input.paidConfirmed !== true) {
+    return { ok: false, kind: "INVALID_TRANSITION" };
+  }
+  if (input.status === "DELIVERY_FAILED" && !input.reason?.trim()) {
     return { ok: false, kind: "INVALID_TRANSITION" };
   }
 
