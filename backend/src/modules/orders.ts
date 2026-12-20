@@ -31,6 +31,7 @@ const orderResult = z.strictObject({
   history: z.array(z.object({ status: z.string(), createdAt: z.string().datetime() })),
 });
 const orderSuccess = z.strictObject({ success: z.literal(true), data: orderResult });
+const customerOrdersQuery = z.strictObject({ page: z.string().optional().default("1").regex(/^[1-9]\d*$/, "Trang đơn hàng không hợp lệ.").transform(Number).pipe(z.number().int().positive("Trang đơn hàng không hợp lệ.").refine(Number.isSafeInteger, "Trang đơn hàng không hợp lệ.")) });
 const orderExample = {
   success: true,
   data: {
@@ -239,9 +240,9 @@ export function createOrdersRouter(db: PrismaClient) {
     res.set("Cache-Control", "no-store");
     const session = await findActiveSession(db, req).catch(() => null);
     if (!session || session.user.role !== "CUSTOMER") { res.status(401).json(error("UNAUTHENTICATED", "Vui lòng đăng nhập để xem đơn hàng.")); return; }
-    const rawPage = req.query.page ?? "1";
-    const page = typeof rawPage === "string" && /^[1-9]\d*$/.test(rawPage) ? Number(rawPage) : NaN;
-    if (!Number.isSafeInteger(page)) { res.status(422).json(error("VALIDATION_ERROR", "Trang đơn hàng không hợp lệ.")); return; }
+    const query = customerOrdersQuery.safeParse({ page: req.query.page });
+    if (!query.success) { res.status(422).json(error("VALIDATION_ERROR", "Trang đơn hàng không hợp lệ.")); return; }
+    const page = query.data.page;
     try {
       const pageSize = 10;
       const where = { userId: session.user.id };
@@ -272,6 +273,7 @@ export function ordersOpenApiPaths() {
         200: response("Các đơn thuộc phiên khách hàng hiện tại", z.object({ success: z.literal(true), data: z.array(z.object({ id: z.number().int(), code: z.string(), status: z.string(), createdAt: z.string().datetime(), deliveryDate: z.string(), total: z.number().int() })), meta: z.object({ page: z.number().int(), pageSize: z.number().int(), total: z.number().int(), totalPages: z.number().int() }) }), { success: true, data: [{ id: 1, code: "DH000001", status: "PENDING", createdAt: orderExample.data.createdAt, deliveryDate: orderExample.data.deliveryDate, total: orderExample.data.total }], meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 } }),
         401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để xem đơn hàng.")),
         422: response("Trang không hợp lệ", apiErrorSchema, error("VALIDATION_ERROR", "Trang đơn hàng không hợp lệ.")),
+        503: response("Cơ sở dữ liệu không khả dụng", apiErrorSchema, error("DATABASE_UNAVAILABLE", "Không thể tải lịch sử đơn hàng lúc này.")),
       },
     }, post: {
       summary: "Tạo đơn COD với khóa chống gửi trùng",

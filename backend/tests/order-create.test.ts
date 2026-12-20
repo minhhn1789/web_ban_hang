@@ -126,6 +126,11 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     expect(history.body.data[0]).toMatchObject({ id: created.body.data.id, code: created.body.data.code, status: "PENDING", deliveryDate: payload.deliveryDate, total: payload.expectedTotal });
     expect(history.body.data[0]).not.toHaveProperty("shopNote");
     expect(history.body.meta).toMatchObject({ page: 1, pageSize: 10, total: 1, totalPages: 1 });
+    await a.client.get("/api/v1/orders?page=2").expect(200).expect(({ body }) => {
+      expect(body.data).toEqual([]);
+      expect(body.meta).toMatchObject({ page: 2, totalPages: 1 });
+    });
+    await a.client.get("/api/v1/orders?page=0").expect(422);
     const detail = await a.client.get(`/api/v1/orders/${created.body.data.id}`).expect(200);
     expect(detail.body.data.history[0]).toMatchObject({ status: "PENDING" });
     expect(detail.body.data.history[0]).not.toHaveProperty("reason");
