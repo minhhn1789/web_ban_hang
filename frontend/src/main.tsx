@@ -9,6 +9,7 @@ import { ProductDetail } from "./pages/ProductDetail";
 import { Cart } from "./pages/Cart";
 import { Checkout } from "./pages/Checkout";
 import { OrderSuccess } from "./pages/OrderSuccess";
+import { CustomerOrders } from "./pages/CustomerOrders";
 import "./style.css";
 
 const path = window.location.pathname.replace(/\/$/, "") || "/";
@@ -19,12 +20,15 @@ const productCreatePage = path === "/admin/products/create";
 const productEditMatch = path.match(/^\/admin\/products\/([1-9]\d*)\/edit$/);
 const productDetailMatch = path.match(/^\/products\/([1-9]\d*)$/);
 const orderSuccessMatch = path.match(/^\/orders\/([1-9]\d*)\/success$/);
+const customerOrderMatch = path.match(/^\/account\/orders\/([1-9]\d*)$/);
 document.title = path === "/admin/login" ? "Nhà Hoa · Đăng nhập quản trị" : categoriesPage ? "Nhà Hoa · Danh mục" : adminPage ? "Nhà Hoa · Quản trị" : path === "/products" ? "Nhà Hoa · Mẫu hoa" : productDetailMatch ? "Nhà Hoa · Chi tiết mẫu hoa" : path === "/cart" ? "Nhà Hoa · Giỏ hàng" : path === "/checkout" ? "Nhà Hoa · Thanh toán COD" : path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/account" ? "Nhà Hoa · Hồ sơ" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
 createRoot(document.getElementById("root")!).render(
   adminPage ? <AdminPage loginPage={path === "/admin/login"} categoriesPage={categoriesPage} productsPage={productsPage} productCreatePage={productCreatePage} productEditId={productEditMatch ? Number(productEditMatch[1]) : undefined} />
     : path === "/register" ? <Register />
     : path === "/login" ? <Login />
       : path === "/account" ? <Account />
+      : path === "/account/orders" ? <CustomerOrders />
+      : customerOrderMatch ? <CustomerOrders orderId={Number(customerOrderMatch[1])} />
       : path === "/cart" ? <Cart />
       : path === "/checkout" ? <Checkout />
       : orderSuccessMatch ? <OrderSuccess orderId={Number(orderSuccessMatch[1])} />

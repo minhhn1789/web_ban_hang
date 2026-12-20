@@ -128,6 +128,7 @@ export function Account() {
         <a className="text-sm text-[#55665d] underline-offset-4 hover:underline" href="/">← Nhà Hoa</a>
         <p className="mt-8 text-xs uppercase tracking-[.22em] text-[#a25360]">Tài khoản khách hàng</p>
         <h1 className="my-4 text-4xl">Hồ sơ của tôi</h1>
+        {auth?.user?.role === "CUSTOMER" && <a className="mb-6 inline-block rounded-xl border border-[#d8ddd8] px-4 py-3 text-sm font-medium underline" href="/account/orders">Xem lịch sử mua hàng</a>}
         {loading && <p role="status" className="text-sm text-[#55665d]">Đang tải hồ sơ…</p>}
         {!loading && auth?.user && !profile && (
           <div>

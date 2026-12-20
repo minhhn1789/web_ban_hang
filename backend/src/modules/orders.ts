@@ -235,6 +235,23 @@ export function createOrdersRouter(db: PrismaClient) {
     if (!order) { res.status(404).json(error("NOT_FOUND", "Không tìm thấy đơn hàng.")); return; }
     res.json({ success: true, data: order });
   });
+  router.get("/api/v1/orders", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const session = await findActiveSession(db, req).catch(() => null);
+    if (!session || session.user.role !== "CUSTOMER") { res.status(401).json(error("UNAUTHENTICATED", "Vui lòng đăng nhập để xem đơn hàng.")); return; }
+    const rawPage = req.query.page ?? "1";
+    const page = typeof rawPage === "string" && /^[1-9]\d*$/.test(rawPage) ? Number(rawPage) : NaN;
+    if (!Number.isSafeInteger(page)) { res.status(422).json(error("VALIDATION_ERROR", "Trang đơn hàng không hợp lệ.")); return; }
+    try {
+      const pageSize = 10;
+      const where = { userId: session.user.id };
+      const [orders, total] = await Promise.all([
+        db.order.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize, select: { id: true, status: true, createdAt: true, deliveryDate: true, total: true } }),
+        db.order.count({ where }),
+      ]);
+      res.json({ success: true, data: orders.map((order) => ({ id: order.id, code: `DH${String(order.id).padStart(6, "0")}`, status: order.status, createdAt: order.createdAt.toISOString(), deliveryDate: order.deliveryDate.toISOString().slice(0, 10), total: order.total })), meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
+    } catch { res.status(503).json(error("DATABASE_UNAVAILABLE", "Không thể tải lịch sử đơn hàng lúc này.")); }
+  });
   return router;
 }
 
@@ -248,7 +265,15 @@ function responseExamples(description: string, schema: z.ZodType, examples: Reco
 
 export function ordersOpenApiPaths() {
   return {
-    "/api/v1/orders": { post: {
+    "/api/v1/orders": { get: {
+      summary: "Danh sách đơn của khách hiện tại",
+      parameters: [{ in: "query", name: "page", required: false, schema: { type: "integer", minimum: 1, default: 1 } }],
+      responses: {
+        200: response("Các đơn thuộc phiên khách hàng hiện tại", z.object({ success: z.literal(true), data: z.array(z.object({ id: z.number().int(), code: z.string(), status: z.string(), createdAt: z.string().datetime(), deliveryDate: z.string(), total: z.number().int() })), meta: z.object({ page: z.number().int(), pageSize: z.number().int(), total: z.number().int(), totalPages: z.number().int() }) }), { success: true, data: [{ id: 1, code: "DH000001", status: "PENDING", createdAt: orderExample.data.createdAt, deliveryDate: orderExample.data.deliveryDate, total: orderExample.data.total }], meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 } }),
+        401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để xem đơn hàng.")),
+        422: response("Trang không hợp lệ", apiErrorSchema, error("VALIDATION_ERROR", "Trang đơn hàng không hợp lệ.")),
+      },
+    }, post: {
       summary: "Tạo đơn COD với khóa chống gửi trùng",
       parameters: [
         { in: "header", name: "Idempotency-Key", required: true, schema: { type: "string", maxLength: 100 } },
