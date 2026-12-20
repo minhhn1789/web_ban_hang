@@ -17,7 +17,7 @@ Tổng hợp từ đơn và sản phẩm hiện có, cho tra cứu khách ở ch
 ## Quyết định triển khai
 
 1. Tính doanh thu từ subtotal của COMPLETED. Đếm PENDING, tổng mẫu và mẫu hết hàng kể cả đang ẩn. Lấy 5 đơn mới nhất.
-2. Chỉ liệt kê CUSTOMER, lọc tên, email, điện thoại và ngày đăng ký. Phân trang 10 dòng. Chi tiết cho mở đơn liên quan.
+2. Chỉ liệt kê CUSTOMER, lọc tên, email, điện thoại và ngày đăng ký theo giờ Asia/Ho_Chi_Minh trước khi phân trang 10 dòng. Chi tiết chỉ đọc, không trả dữ liệu xác thực và cho mở đơn liên quan.
 3. Chỉ cho sửa fee nguyên không âm. Vùng mặc định 0 đồng. Không cập nhật hồi tố. Checkout đang mở cần xác nhận lại khi phí đổi.
 
 ## Nghiệm thu và kiểm thử

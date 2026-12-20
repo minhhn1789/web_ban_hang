@@ -9,6 +9,7 @@ import { z } from "zod";
 import { createProductRouter, productOpenApiPaths } from "./modules/products.js";
 import { createOrdersRouter, ordersOpenApiPaths } from "./modules/orders.js";
 import { adminOrdersOpenApiPaths, createAdminOrdersRouter } from "./modules/admin-orders.js";
+import { adminCustomersOpenApiPaths, createAdminCustomersRouter } from "./modules/admin-customers.js";
 import { adminShippingOpenApiPaths, createAdminShippingRouter } from "./modules/admin-shipping.js";
 
 const cacheControl = "no-store";
@@ -69,6 +70,7 @@ export function createApp(db: PrismaClient) {
   app.use(createProductRouter(db));
   app.use(createOrdersRouter(db));
   app.use(createAdminOrdersRouter(db));
+  app.use(createAdminCustomersRouter(db));
   app.use(createAdminShippingRouter(db));
   app.use("/api/v1", createCategoryRouter(db));
   const shippingZonesPath = "/api/v1/shipping-zones";
@@ -135,6 +137,7 @@ export function createApp(db: PrismaClient) {
         ...productOpenApiPaths(),
         ...ordersOpenApiPaths(),
         ...adminOrdersOpenApiPaths(),
+        ...adminCustomersOpenApiPaths(),
         ...adminShippingOpenApiPaths(),
       },
     };
