@@ -166,6 +166,14 @@ export async function getOrder(id: number): Promise<CreatedOrder> {
   return body.data;
 }
 
+export type CustomerOrderSummary = Pick<CreatedOrder, "id" | "code" | "status" | "createdAt" | "deliveryDate" | "total">;
+export type CustomerOrderPage = { items: CustomerOrderSummary[]; page: number; pageSize: number; total: number; totalPages: number };
+export async function getCustomerOrders(page = 1): Promise<CustomerOrderPage> {
+  const response = await fetch(`/api/v1/orders?page=${page}`, { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: CustomerOrderSummary[]; meta: Omit<CustomerOrderPage, "items"> };
+  return { items: body.data, ...body.meta };
+}
+
 export type AdminAuthState = { user: AuthUser | null; csrfToken: string };
 export type Category = { id: number; code: string; name: string; isVisible: boolean };
 export type PublicCategory = Pick<Category, "id" | "code" | "name">;
