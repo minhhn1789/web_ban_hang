@@ -15,6 +15,7 @@ import "./style.css";
 const path = window.location.pathname.replace(/\/$/, "") || "/";
 const adminPage = path === "/admin/login" || path === "/admin" || path.startsWith("/admin/");
 const categoriesPage = path === "/admin/categories";
+const shippingPage = path === "/admin/shipping";
 const productsPage = path === "/admin/products";
 const productCreatePage = path === "/admin/products/create";
 const productEditMatch = path.match(/^\/admin\/products\/([1-9]\d*)\/edit$/);
@@ -22,9 +23,9 @@ const adminOrderMatch = path.match(/^\/admin\/orders\/([1-9]\d*)$/);
 const productDetailMatch = path.match(/^\/products\/([1-9]\d*)$/);
 const orderSuccessMatch = path.match(/^\/orders\/([1-9]\d*)\/success$/);
 const customerOrderMatch = path.match(/^\/account\/orders\/([1-9]\d*)$/);
-document.title = path === "/admin/login" ? "Nhà Hoa · Đăng nhập quản trị" : categoriesPage ? "Nhà Hoa · Danh mục" : adminPage ? "Nhà Hoa · Quản trị" : path === "/products" ? "Nhà Hoa · Mẫu hoa" : productDetailMatch ? "Nhà Hoa · Chi tiết mẫu hoa" : path === "/cart" ? "Nhà Hoa · Giỏ hàng" : path === "/checkout" ? "Nhà Hoa · Thanh toán COD" : path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/account" ? "Nhà Hoa · Hồ sơ" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
+document.title = path === "/admin/login" ? "Nhà Hoa · Đăng nhập quản trị" : categoriesPage ? "Nhà Hoa · Danh mục" : shippingPage ? "Nhà Hoa · Phí giao" : adminPage ? "Nhà Hoa · Quản trị" : path === "/products" ? "Nhà Hoa · Mẫu hoa" : productDetailMatch ? "Nhà Hoa · Chi tiết mẫu hoa" : path === "/cart" ? "Nhà Hoa · Giỏ hàng" : path === "/checkout" ? "Nhà Hoa · Thanh toán COD" : path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/account" ? "Nhà Hoa · Hồ sơ" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
 createRoot(document.getElementById("root")!).render(
-  adminPage ? <AdminPage loginPage={path === "/admin/login"} categoriesPage={categoriesPage} productsPage={productsPage} productCreatePage={productCreatePage} productEditId={productEditMatch ? Number(productEditMatch[1]) : undefined} ordersPage={path === "/admin/orders"} orderId={adminOrderMatch ? Number(adminOrderMatch[1]) : undefined} />
+  adminPage ? <AdminPage loginPage={path === "/admin/login"} categoriesPage={categoriesPage} shippingPage={shippingPage} productsPage={productsPage} productCreatePage={productCreatePage} productEditId={productEditMatch ? Number(productEditMatch[1]) : undefined} ordersPage={path === "/admin/orders"} orderId={adminOrderMatch ? Number(adminOrderMatch[1]) : undefined} />
     : path === "/register" ? <Register />
     : path === "/login" ? <Login />
       : path === "/account" ? <Account />
