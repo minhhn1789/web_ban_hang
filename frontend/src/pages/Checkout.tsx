@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createOrder, getAuthState, getCustomerProfile, previewOrder, RequestError, updateCustomerPhone, updateCustomerProfile, type AuthState, type CustomerProfile, type OrderPreview } from "../services/api";
+import { createOrder, getAuthState, getCustomerProfile, previewOrder, RequestError, updateCustomerPhone, updateCustomerProfile, type AuthState, type CreateOrderInput, type CustomerProfile, type OrderPreview } from "../services/api";
 import { getShippingZones, type ShippingZone } from "../services/shipping-zones";
 import { readCart, saveCart, subscribeToCart, type CartLine } from "../services/cart";
 import { StoreHeader } from "../layouts/StoreHeader";
@@ -19,6 +19,26 @@ function addCalendarDays(date: string, days: number) {
 function dateBounds() {
   const min = storeDate(new Date());
   return { min, max: addCalendarDays(min, 30) };
+}
+
+type PendingOrderAttempt = { key: string; input: CreateOrderInput; preview: OrderPreview };
+type PriceReconfirmation = { previous: OrderPreview; current: OrderPreview; shippingFeeBefore: number };
+
+function pendingAttemptKey(userId: number) { return `nha-hoa:order-attempt:${userId}`; }
+function readPendingAttempt(userId: number): PendingOrderAttempt | null {
+  try {
+    const stored = window.sessionStorage.getItem(pendingAttemptKey(userId));
+    if (!stored) return null;
+    const attempt = JSON.parse(stored) as PendingOrderAttempt;
+    if (!attempt.key || !attempt.input || !Array.isArray(attempt.input.items) || !attempt.preview || !Array.isArray(attempt.preview.lines)) return null;
+    return attempt;
+  } catch { return null; }
+}
+function savePendingAttempt(userId: number, attempt: PendingOrderAttempt) {
+  window.sessionStorage.setItem(pendingAttemptKey(userId), JSON.stringify(attempt));
+}
+function clearPendingAttempt(userId: number) {
+  window.sessionStorage.removeItem(pendingAttemptKey(userId));
 }
 
 export function Checkout() {
@@ -42,6 +62,8 @@ export function Checkout() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [ordering, setOrdering] = useState(false);
+  const [pendingAttempt, setPendingAttempt] = useState<PendingOrderAttempt | null>(null);
+  const [priceReconfirmation, setPriceReconfirmation] = useState<PriceReconfirmation | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -62,6 +84,14 @@ export function Checkout() {
         setAddress(customerProfile.defaultAddress ?? "");
         setZoneId(String(customerProfile.defaultZoneId ?? shippingZones[0]?.id ?? ""));
         setDeliveryDate(dateBounds().min);
+        const pending = readPendingAttempt(currentAuth.user.id);
+        if (pending) {
+          setPendingAttempt(pending); setPreview(pending.preview);
+          setRecipientIsBuyer(pending.input.recipientName === customerProfile.fullName && pending.input.recipientPhone === (customerProfile.phone ?? "") && pending.input.address === (customerProfile.defaultAddress ?? ""));
+          setZoneId(String(pending.input.zoneId)); setDeliveryDate(pending.input.deliveryDate);
+          setRecipientName(pending.input.recipientName); setRecipientPhone(pending.input.recipientPhone);
+          setAddress(pending.input.address); setCardMessage(pending.input.cardMessage); setShopNote(pending.input.shopNote);
+        }
       } catch (cause) {
         if (active) setError(cause instanceof RequestError ? cause.message : "Không thể tải thông tin thanh toán. Vui lòng thử lại.");
       } finally { if (active) setLoading(false); }
@@ -81,7 +111,7 @@ export function Checkout() {
   }, [buyerPhone, profile, recipientIsBuyer]);
 
   async function refreshPreview(nextZoneId = zoneId) {
-    if (!auth?.user || auth.user.role !== "CUSTOMER" || !nextZoneId || cart.length === 0) return;
+    if (!auth?.user || auth.user.role !== "CUSTOMER" || pendingAttempt || !nextZoneId || cart.length === 0) return;
     setPreviewing(true); setError(""); setSuccess("");
     try {
       const updatedProfile = profile;
@@ -104,33 +134,69 @@ export function Checkout() {
   }
 
   function selectZone(value: string) {
+    if (pendingAttempt) return;
     setZoneId(value); setPreview(null);
     if (value) void refreshPreview(value);
   }
 
   async function placeOrder() {
-    if (!auth?.user || !preview || invalidDate || !zoneId) return;
+    if (!auth?.user || !preview || (!pendingAttempt && (invalidDate || !zoneId)) || priceReconfirmation) return;
     setOrdering(true); setError(""); setSuccess("");
     try {
-      const keyName = `nha-hoa:order-key:${auth.user.id}`;
-      let key = window.sessionStorage.getItem(keyName);
-      if (!key) { key = crypto.randomUUID(); window.sessionStorage.setItem(keyName, key); }
-      const order = await createOrder({
-        items: preview.lines.map((line) => ({ productId: line.productId, quantity: line.quantity, expectedUnitPrice: line.unitPrice })),
-        zoneId: Number(zoneId), expectedShippingFee: preview.shippingFee, expectedTotal: preview.total,
-        recipientName, recipientPhone, address, deliveryDate, cardMessage, shopNote, paymentMethod: "COD",
-      }, key, auth.csrfToken);
-      saveCart(auth.user.id, []);
-      window.sessionStorage.removeItem(keyName);
+      const attempt = pendingAttempt ?? (() => {
+        const input: CreateOrderInput = {
+          items: preview.lines.map((line) => ({ productId: line.productId, quantity: line.quantity, expectedUnitPrice: line.unitPrice })),
+          zoneId: Number(zoneId), expectedShippingFee: preview.shippingFee, expectedTotal: preview.total,
+          recipientName, recipientPhone, address, deliveryDate, cardMessage, shopNote, paymentMethod: "COD",
+        };
+        const next = { key: crypto.randomUUID(), input, preview };
+        savePendingAttempt(auth.user!.id, next);
+        setPendingAttempt(next);
+        return next;
+      })();
+      const order = await createOrder(attempt.input, attempt.key, auth.csrfToken);
+      const purchased = new Map(attempt.input.items.map((item) => [item.productId, item.quantity]));
+      const remaining = readCart(auth.user.id).flatMap((line) => {
+        const quantity = line.quantity - (purchased.get(line.productId) ?? 0);
+        return quantity > 0 ? [{ ...line, quantity }] : [];
+      });
+      saveCart(auth.user.id, remaining);
+      clearPendingAttempt(auth.user.id);
+      setPendingAttempt(null);
       window.location.assign(`/orders/${order.id}/success`);
     } catch (cause) {
-      setError(cause instanceof RequestError ? cause.message : "Chưa thể đặt đơn. Giỏ hàng được giữ lại để bạn thử lại.");
+      if (cause instanceof RequestError && cause.apiError.code === "PRICE_CHANGED") {
+        const current = cause.apiError.current;
+        const attempted = pendingAttempt?.preview ?? preview;
+        clearPendingAttempt(auth.user.id); setPendingAttempt(null);
+        if (current) {
+          setPriceReconfirmation({ previous: attempted, current, shippingFeeBefore: pendingAttempt?.input.expectedShippingFee ?? attempted.shippingFee });
+          setSuccess(""); setError("");
+        } else setError("Giá hoặc phí giao đã đổi. Vui lòng cập nhật tạm tính rồi xác nhận lại.");
+      } else if (cause instanceof RequestError && ["OUT_OF_STOCK", "PRODUCT_UNAVAILABLE", "VALIDATION_ERROR", "IDEMPOTENCY_CONFLICT"].includes(cause.apiError.code)) {
+        clearPendingAttempt(auth.user.id); setPendingAttempt(null);
+        if (["OUT_OF_STOCK", "PRODUCT_UNAVAILABLE", "IDEMPOTENCY_CONFLICT"].includes(cause.apiError.code)) setPreview(null);
+        if (cause.apiError.code === "IDEMPOTENCY_CONFLICT") {
+          setError("Mã lần gửi này đã được dùng cho nội dung khác. Vui lòng liên hệ cửa hàng để kiểm tra kết quả trước khi bắt đầu yêu cầu mới.");
+          return;
+        }
+        setError(cause.apiError.message);
+      } else {
+        setError(cause instanceof RequestError ? `${cause.message} Mã đơn và nội dung lần gửi được giữ để thử lại an toàn.` : "Chưa rõ kết quả gửi đơn. Giỏ hàng và nội dung lần gửi được giữ lại để thử lại.");
+      }
     } finally { setOrdering(false); }
+  }
+
+  function acceptChangedPrices() {
+    if (!priceReconfirmation) return;
+    setPreview(priceReconfirmation.current);
+    setPriceReconfirmation(null);
+    setSuccess("Bạn đã xác nhận giá và phí giao mới. Hãy đặt đơn để gửi yêu cầu với mã mới.");
   }
 
   const bounds = dateBounds();
   const invalidDate = !!deliveryDate && (deliveryDate < bounds.min || deliveryDate > bounds.max);
-  const emptyCart = !loading && cart.length === 0;
+  const emptyCart = !loading && cart.length === 0 && !pendingAttempt;
 
   return <main className="min-h-svh bg-[#f8f5ef] text-[#253d31]"><StoreHeader />
     <section className="mx-auto max-w-6xl px-5 pb-16 pt-10 md:pt-14" aria-labelledby="checkout-title">
@@ -138,6 +204,7 @@ export function Checkout() {
       <h1 id="checkout-title" className="mt-2 font-serif text-4xl md:text-5xl">Thông tin giao hoa</h1>
       {loading && <p role="status" className="py-12 text-center">Đang tải hồ sơ và phí giao…</p>}
       {!loading && error && !preview && <p role="alert" className="mt-6 rounded-xl bg-white p-4 text-sm text-[#a25360]">{error}</p>}
+      {pendingAttempt && <p role="status" className="mt-6 rounded-xl bg-white p-4 text-sm">Kết quả lần gửi trước chưa rõ. Thông tin đơn đang được giữ nguyên; hãy thử gửi lại để lấy kết quả, không sửa nội dung lúc này.</p>}
       {emptyCart && <div className="mt-8 bg-white p-8 text-center"><p>Giỏ hàng đang trống.</p><a className="mt-4 inline-block underline" href="/products">Xem mẫu hoa</a></div>}
       {!loading && !emptyCart && <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px]">
         <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); void refreshPreview(); }}>
@@ -145,30 +212,40 @@ export function Checkout() {
             <h2 id="buyer-title" className="font-serif text-2xl">Người đặt hàng</h2>
             <p className="text-sm">{profile?.fullName} · {profile?.email}</p>
             <label className="block text-sm" htmlFor="buyer-phone">Số điện thoại người đặt <span aria-hidden="true">*</span></label>
-            <input id="buyer-phone" value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} inputMode="numeric" autoComplete="tel" pattern="0[0-9]{9}" title="Nhập số điện thoại gồm 10 chữ số và bắt đầu bằng 0." maxLength={10} required className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3" placeholder="0901234567" />
+            <input id="buyer-phone" value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} inputMode="numeric" autoComplete="tel" pattern="0[0-9]{9}" title="Nhập số điện thoại gồm 10 chữ số và bắt đầu bằng 0." maxLength={10} required disabled={Boolean(pendingAttempt)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3 disabled:bg-[#f3f0ea]" placeholder="0901234567" />
             <p className="text-xs text-[#69786f]">Số điện thoại được lưu vào hồ sơ để tiện cho lần đặt sau.</p>
           </section>
           <section className="space-y-4 rounded-2xl bg-white p-5 sm:p-7" aria-labelledby="recipient-title">
             <h2 id="recipient-title" className="font-serif text-2xl">Người nhận</h2>
-            <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={recipientIsBuyer} onChange={(e) => setRecipientIsBuyer(e.target.checked)} /> Người nhận là tôi</label>
-            <label className="block text-sm" htmlFor="recipient-name">Họ tên người nhận *</label><input id="recipient-name" value={recipientName} onChange={(e) => setRecipientName(e.target.value)} required maxLength={100} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3" />
-            <label className="block text-sm" htmlFor="recipient-phone">Số điện thoại người nhận *</label><input id="recipient-phone" value={recipientPhone} onChange={(e) => setRecipientPhone(e.target.value)} inputMode="numeric" pattern="0[0-9]{9}" title="Nhập số điện thoại gồm 10 chữ số và bắt đầu bằng 0." maxLength={10} required className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3" />
-            <label className="block text-sm" htmlFor="zone">Vùng giao *</label><select id="zone" value={zoneId} onChange={(e) => selectZone(e.target.value)} required className="w-full rounded-xl border border-[#d8ddd8] bg-white px-4 py-3"><option value="">Chọn vùng giao</option>{zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.code} · phí {money.format(zone.fee)}</option>)}</select>
-            <label className="block text-sm" htmlFor="address">Địa chỉ nhận hoa *</label><textarea id="address" value={address} onChange={(e) => setAddress(e.target.value)} required minLength={5} maxLength={255} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3" rows={3} />
-            {recipientIsBuyer && <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={saveDefaultAddress} onChange={(e) => setSaveDefaultAddress(e.target.checked)} /> Lưu địa chỉ này làm địa chỉ mặc định</label>}
-            <label className="block text-sm" htmlFor="delivery-date">Ngày giao *</label><input id="delivery-date" type="date" min={bounds.min} max={bounds.max} value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} required className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3" />
+            <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={recipientIsBuyer} disabled={Boolean(pendingAttempt)} onChange={(e) => setRecipientIsBuyer(e.target.checked)} /> Người nhận là tôi</label>
+            <label className="block text-sm" htmlFor="recipient-name">Họ tên người nhận *</label><input id="recipient-name" value={recipientName} onChange={(e) => setRecipientName(e.target.value)} required maxLength={100} disabled={Boolean(pendingAttempt)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3 disabled:bg-[#f3f0ea]" />
+            <label className="block text-sm" htmlFor="recipient-phone">Số điện thoại người nhận *</label><input id="recipient-phone" value={recipientPhone} onChange={(e) => setRecipientPhone(e.target.value)} inputMode="numeric" pattern="0[0-9]{9}" title="Nhập số điện thoại gồm 10 chữ số và bắt đầu bằng 0." maxLength={10} required disabled={Boolean(pendingAttempt)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3 disabled:bg-[#f3f0ea]" />
+            <label className="block text-sm" htmlFor="zone">Vùng giao *</label><select id="zone" value={zoneId} onChange={(e) => selectZone(e.target.value)} required disabled={Boolean(pendingAttempt)} className="w-full rounded-xl border border-[#d8ddd8] bg-white px-4 py-3 disabled:bg-[#f3f0ea]"><option value="">Chọn vùng giao</option>{zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.code} · phí {money.format(zone.fee)}</option>)}</select>
+            <label className="block text-sm" htmlFor="address">Địa chỉ nhận hoa *</label><textarea id="address" value={address} onChange={(e) => setAddress(e.target.value)} required minLength={5} maxLength={255} disabled={Boolean(pendingAttempt)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3 disabled:bg-[#f3f0ea]" rows={3} />
+            {recipientIsBuyer && <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={saveDefaultAddress} disabled={Boolean(pendingAttempt)} onChange={(e) => setSaveDefaultAddress(e.target.checked)} /> Lưu địa chỉ này làm địa chỉ mặc định</label>}
+            <label className="block text-sm" htmlFor="delivery-date">Ngày giao *</label><input id="delivery-date" type="date" min={bounds.min} max={bounds.max} value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} required disabled={Boolean(pendingAttempt)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3 disabled:bg-[#f3f0ea]" />
             {invalidDate && <p role="alert" className="text-sm text-[#a25360]">Ngày giao phải từ hôm nay đến 30 ngày tới.</p>}
-            <label className="block text-sm" htmlFor="card-message">Lời nhắn trên thiệp (không bắt buộc)</label><textarea id="card-message" value={cardMessage} onChange={(e) => setCardMessage(e.target.value)} maxLength={500} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3" rows={3} />
-            <label className="block text-sm" htmlFor="shop-note">Ghi chú cho cửa hàng (không bắt buộc)</label><textarea id="shop-note" value={shopNote} onChange={(e) => setShopNote(e.target.value)} maxLength={500} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3" rows={3} />
+            <label className="block text-sm" htmlFor="card-message">Lời nhắn trên thiệp (không bắt buộc)</label><textarea id="card-message" value={cardMessage} onChange={(e) => setCardMessage(e.target.value)} maxLength={500} disabled={Boolean(pendingAttempt)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3 disabled:bg-[#f3f0ea]" rows={3} />
+            <label className="block text-sm" htmlFor="shop-note">Ghi chú cho cửa hàng (không bắt buộc)</label><textarea id="shop-note" value={shopNote} onChange={(e) => setShopNote(e.target.value)} maxLength={500} disabled={Boolean(pendingAttempt)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3 disabled:bg-[#f3f0ea]" rows={3} />
           </section>
-          <button type="submit" disabled={previewing || !zoneId || invalidDate} className="min-h-12 rounded-full bg-[#253d31] px-6 text-sm font-medium text-white disabled:opacity-50">{previewing ? "Đang tính…" : "Cập nhật tạm tính"}</button>
+          <button type="submit" disabled={previewing || Boolean(pendingAttempt) || !zoneId || invalidDate} className="min-h-12 rounded-full bg-[#253d31] px-6 text-sm font-medium text-white disabled:opacity-50">{previewing ? "Đang tính…" : "Cập nhật tạm tính"}</button>
         </form>
         <aside className="h-fit rounded-2xl bg-white p-5 sm:p-7" aria-labelledby="summary-title">
           <h2 id="summary-title" className="font-serif text-2xl">Tóm tắt đơn hàng</h2>
+          {priceReconfirmation && <section className="mt-5 rounded-xl border border-[#d8ddd8] bg-[#fffdfa] p-4" aria-labelledby="price-change-title">
+            <h3 id="price-change-title" className="font-medium">Giá hoặc phí giao đã đổi</h3>
+            <p className="mt-2 text-sm">Hãy kiểm tra từng khoản và xác nhận lại, kể cả khi tổng tiền không đổi.</p>
+            <ul className="mt-3 divide-y text-sm">{priceReconfirmation.current.lines.map((line) => {
+              const old = priceReconfirmation.previous.lines.find((item) => item.productId === line.productId);
+              return <li key={line.productId} className="flex justify-between gap-3 py-2"><span>{line.name} × {line.quantity}<small className="block text-[#69786f]">{old ? money.format(old.unitPrice) : "Không có giá cũ"} → {money.format(line.unitPrice)} / bó</small></span><strong>{old ? `${money.format(old.lineTotal)} → ` : ""}{money.format(line.lineTotal)}</strong></li>;
+            })}</ul>
+            <dl className="mt-3 space-y-2 border-t pt-3 text-sm"><div className="flex justify-between"><dt>Phí giao</dt><dd>{money.format(priceReconfirmation.shippingFeeBefore)} → {money.format(priceReconfirmation.current.shippingFee)}</dd></div><div className="flex justify-between font-semibold"><dt>Tổng COD</dt><dd>{money.format(priceReconfirmation.previous.total)} → {money.format(priceReconfirmation.current.total)}</dd></div></dl>
+            <button type="button" onClick={acceptChangedPrices} className="mt-4 min-h-11 rounded-full bg-[#253d31] px-5 text-sm font-medium text-white">Chấp nhận giá và phí mới</button>
+          </section>}
           {preview ? <>
             <ul className="mt-5 divide-y divide-[#253d31]/10">{preview.lines.map((line) => <li key={line.productId} className="flex justify-between gap-4 py-3 text-sm"><span>{line.name} × {line.quantity}<small className="block text-[#69786f]">{money.format(line.unitPrice)} / bó</small></span><strong>{money.format(line.lineTotal)}</strong></li>)}</ul>
             <dl className="mt-4 space-y-3 border-t border-[#253d31]/10 pt-4 text-sm"><div className="flex justify-between"><dt>Tiền hoa</dt><dd>{money.format(preview.subtotal)}</dd></div><div className="flex justify-between"><dt>Phí giao</dt><dd>{money.format(preview.shippingFee)}</dd></div><div className="flex justify-between border-t pt-3 text-base font-semibold"><dt>Tổng COD người nhận trả</dt><dd>{money.format(preview.total)}</dd></div></dl>
-            <button type="button" onClick={() => void placeOrder()} disabled={ordering || previewing || invalidDate} className="mt-6 min-h-12 w-full rounded-full bg-[#a25360] px-6 text-sm font-medium text-white disabled:opacity-50">{ordering ? "Đang xác nhận đơn…" : "Đặt hàng · Thanh toán COD"}</button>
+            {!priceReconfirmation && <button type="button" onClick={() => void placeOrder()} disabled={ordering || previewing || (!pendingAttempt && invalidDate)} className="mt-6 min-h-12 w-full rounded-full bg-[#a25360] px-6 text-sm font-medium text-white disabled:opacity-50">{ordering ? "Đang xác nhận đơn…" : pendingAttempt ? "Gửi lại lần đặt đơn trước" : "Đặt hàng · Thanh toán COD"}</button>}
           </> : <p className="mt-5 text-sm text-[#69786f]">Chọn vùng giao và cập nhật tạm tính để xem giá hiện tại.</p>}
           {previewing && <p role="status" className="mt-4 text-sm">Đang lấy giá và tồn mới nhất…</p>}
           {error && <p role="alert" className="mt-4 text-sm text-[#a25360]">{error}</p>}
