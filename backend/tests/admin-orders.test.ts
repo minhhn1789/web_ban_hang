@@ -6,6 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { createApp } from "../src/app.js";
 import { bootstrapAdmin } from "../prisma/bootstrap-admin.js";
 import { seedShippingZones } from "../src/shipping.js";
+import { orderCodeForId } from "../src/modules/order-format.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const describeWithDatabase = databaseUrl ? describe : describe.skip;
@@ -45,9 +46,10 @@ describeWithDatabase("tra cứu đơn quản trị NH-23", () => {
     const order = await db!.order.create({ data: { userId: customer.id, zoneId: zone.id, zoneCode: zone.code, buyerName: customer.fullName, buyerPhone: customer.phone!, recipientName: "Trần Người Nhận", recipientPhone: "0911111111", address: "123 Đường Hoa", deliveryDate: day, cardMessage: "Chúc mừng", shopNote: "Gói cẩn thận", paymentMethod: "COD", subtotal: 490000, shippingFee: zone.fee, total: 490000 + zone.fee, idempotencyKey: randomUUID(), requestHash: "a".repeat(64), history: { create: { actorId: customer.id, toStatus: "PENDING", internalNote: "Chỉ admin xem" } } } });
     await db!.order.createMany({ data: Array.from({ length: 10 }, (_, index) => ({ userId: customer.id, zoneId: zone.id, zoneCode: zone.code, buyerName: "Khác", buyerPhone: "0922222222", recipientName: "Người nhận", recipientPhone: "0933333333", address: "456 Đường Hoa", deliveryDate: day, paymentMethod: "COD", subtotal: 100000, shippingFee: zone.fee, total: 100000 + zone.fee, idempotencyKey: randomUUID(), requestHash: `${index}`.padEnd(64, "b") })) });
     const client = await admin();
-    const filtered = await client.get(`/api/v1/admin/orders?q=${encodeURIComponent(order.code)}&status=PENDING&deliveryDate=2026-12-20&page=1`).expect(200);
+    const orderCode = orderCodeForId(order.id);
+    const filtered = await client.get(`/api/v1/admin/orders?q=${encodeURIComponent(orderCode)}&status=PENDING&deliveryDate=2026-12-20&page=1`).expect(200);
     expect(filtered.body.data).toHaveLength(1);
-    expect(filtered.body.data[0]).toMatchObject({ buyerName: customer.fullName, recipientName: "Trần Người Nhận", code: order.code });
+    expect(filtered.body.data[0]).toMatchObject({ buyerName: customer.fullName, recipientName: "Trần Người Nhận", code: orderCode });
     const detail = await client.get(`/api/v1/admin/orders/${order.id}`).expect(200);
     expect(detail.body.data).toMatchObject({ address: "123 Đường Hoa", cardMessage: "Chúc mừng", shippingFee: zone.fee, total: 490000 + zone.fee });
     expect(detail.body.data.history[0]).toMatchObject({ internalNote: "Chỉ admin xem", actor: { fullName: customer.fullName, role: "CUSTOMER" } });
