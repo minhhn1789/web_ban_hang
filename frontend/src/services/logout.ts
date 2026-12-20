@@ -1,5 +1,6 @@
 import type { AuthState } from "./api";
 import { logoutCustomer, RequestError } from "./api";
+import { clearBuyNowIntent } from "./buy-now";
 
 export async function logoutAndClearAuth(
   auth: AuthState | null,
@@ -10,6 +11,7 @@ export async function logoutAndClearAuth(
   if (!auth) return;
   try {
     await logoutCustomer(auth.csrfToken);
+    clearBuyNowIntent();
     setAuth({ ...auth, user: null });
   } catch (cause) {
     onError(cause instanceof RequestError ? cause.message : fallbackMessage);
