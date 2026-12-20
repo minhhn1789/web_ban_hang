@@ -205,6 +205,34 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(beforeRejectedCancel.stock);
   });
 
+  test("chỉ hoàn thành đơn khi xác nhận đã thu đủ COD và chỉ ghi thanh toán một lần", async () => {
+    const { products, zone } = await fixtures([2]); const owner = await customer(); const staff = await admin();
+    const created = await submit(owner.client, owner.csrf, randomUUID(), body(products, zone.id, zone.fee)).expect(201);
+    const endpoint = `/api/v1/admin/orders/${created.body.data.id}/status`;
+    const headers = { Origin: "http://localhost:5173", "X-CSRF-Token": staff.csrf };
+    await staff.client.patch(endpoint).set(headers).send({ expectedStatus: "PENDING", status: "PROCESSING" }).expect(200);
+    await staff.client.patch(endpoint).set(headers).send({ expectedStatus: "PROCESSING", status: "SHIPPING" }).expect(200);
+
+    await staff.client.patch(endpoint).set(headers).send({ expectedStatus: "SHIPPING", status: "COMPLETED" }).expect(422);
+    await staff.client.patch(endpoint).set(headers).send({ expectedStatus: "SHIPPING", status: "COMPLETED", paidConfirmed: false }).expect(422);
+    const unconfirmed = await db!.order.findUniqueOrThrow({ where: { id: created.body.data.id } });
+    expect(unconfirmed.status).toBe("SHIPPING");
+    expect(unconfirmed.paidAt).toBeNull();
+    expect(await db!.orderStatusHistory.count({ where: { orderId: unconfirmed.id, toStatus: "COMPLETED" } })).toBe(0);
+
+    const completed = await staff.client.patch(endpoint).set(headers).send({ expectedStatus: "SHIPPING", status: "COMPLETED", paidConfirmed: true }).expect(200);
+    expect(completed.body.data.status).toBe("COMPLETED");
+    expect(completed.body.data.total).toBe(490000 + zone.fee);
+    const paid = await db!.order.findUniqueOrThrow({ where: { id: created.body.data.id } });
+    expect(paid.paidAt).toBeInstanceOf(Date);
+    const completionHistory = await db!.orderStatusHistory.findMany({ where: { orderId: paid.id, toStatus: "COMPLETED" } });
+    expect(completionHistory).toHaveLength(1);
+    expect(completionHistory[0]).toMatchObject({ actorId: expect.any(Number), fromStatus: "SHIPPING" });
+    expect(completionHistory[0].actorId).toBeGreaterThan(0);
+    await staff.client.patch(endpoint).set(headers).send({ expectedStatus: "SHIPPING", status: "COMPLETED", paidConfirmed: true }).expect(409);
+    expect(await db!.orderStatusHistory.count({ where: { orderId: paid.id, toStatus: "COMPLETED" } })).toBe(1);
+  });
+
   test("từ chối cùng sản phẩm có giá preview không nhất quán", async () => {
     const { products, zone } = await fixtures([4]); const { client, csrf } = await customer();
     const payload = body(products, zone.id, zone.fee);

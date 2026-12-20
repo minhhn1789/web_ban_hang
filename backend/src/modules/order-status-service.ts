@@ -3,6 +3,7 @@ import type { OrderStatus, PrismaClient } from "@prisma/client";
 const allowedTransitions: Partial<Record<OrderStatus, readonly OrderStatus[]>> = {
   PENDING: ["PROCESSING", "CANCELLED"],
   PROCESSING: ["SHIPPING", "CANCELLED"],
+  SHIPPING: ["COMPLETED"],
 };
 
 export type TransitionOrderStatusInput = {
@@ -13,6 +14,7 @@ export type TransitionOrderStatusInput = {
   userId?: number;
   reason?: string;
   internalNote?: string;
+  paidConfirmed?: boolean;
 };
 
 export type TransitionOrderStatusResult =
@@ -26,11 +28,14 @@ export async function transitionOrderStatus(
   if (!allowedTransitions[input.expectedStatus]?.includes(input.status)) {
     return { ok: false, kind: "INVALID_TRANSITION" };
   }
+  if (input.status === "COMPLETED" && input.paidConfirmed !== true) {
+    return { ok: false, kind: "INVALID_TRANSITION" };
+  }
 
   return db.$transaction(async (tx) => {
     const updated = await tx.order.updateMany({
       where: { id: input.orderId, status: input.expectedStatus, ...(input.userId ? { userId: input.userId } : {}) },
-      data: { status: input.status },
+      data: { status: input.status, ...(input.status === "COMPLETED" ? { paidAt: new Date() } : {}) },
     });
     if (updated.count !== 1) {
       const order = input.userId
