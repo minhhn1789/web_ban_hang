@@ -84,23 +84,6 @@ export function createAdminOrdersRouter(db: PrismaClient) {
       res.json(z.strictObject({ success: z.literal(true), data: detailSchema }).parse({ success: true, data: formatDetail(order) }));
     } catch { res.status(503).json(error("DATABASE_UNAVAILABLE", "Không thể cập nhật trạng thái đơn hàng lúc này.")); }
   });
-  router.patch("/api/v1/admin/orders/:id/status", async (req, res) => {
-    const id = z.coerce.number().int().positive().safeParse(req.params.id);
-    if (!id.success) { res.status(404).json(error("NOT_FOUND", "Không tìm thấy đơn hàng.")); return; }
-    const body = statusTransitionSchema.safeParse(req.body);
-    if (!body.success) { res.status(422).json(error("VALIDATION_ERROR", "Thông tin chuyển trạng thái không hợp lệ.")); return; }
-    try {
-      const result = await transitionOrderStatus(db, { orderId: id.data, actorId: res.locals.adminSession.user.id, ...body.data });
-      if (!result.ok) {
-        const messages = { NOT_FOUND: "Không tìm thấy đơn hàng.", INVALID_TRANSITION: "Không thể chuyển sang trạng thái đã chọn.", STALE_ORDER: "Đơn hàng đã thay đổi. Vui lòng tải lại." };
-        res.status(result.kind === "NOT_FOUND" ? 404 : 409).json(error(result.kind, messages[result.kind]));
-        return;
-      }
-      const order = await db.order.findUnique({ where: { id: id.data }, include: orderDetailInclude });
-      if (!order) { res.status(404).json(error("NOT_FOUND", "Không tìm thấy đơn hàng.")); return; }
-      res.json(z.strictObject({ success: z.literal(true), data: detailSchema }).parse({ success: true, data: formatDetail(order) }));
-    } catch { res.status(503).json(error("DATABASE_UNAVAILABLE", "Không thể cập nhật trạng thái đơn hàng lúc này.")); }
-  });
   return router;
 }
 
@@ -126,10 +109,6 @@ export function adminOrdersOpenApiPaths() {
       409: { description: "Trạng thái dự kiến đã cũ hoặc bước chuyển không hợp lệ", content: { "application/json": { schema: z.toJSONSchema(errorSchema), example: error("STALE_ORDER", "Đơn hàng đã thay đổi. Vui lòng tải lại.") } } },
       422: { description: "Thông tin không hợp lệ", content: { "application/json": { schema: z.toJSONSchema(errorSchema), example: error("VALIDATION_ERROR", "Thông tin chuyển trạng thái không hợp lệ.") } } },
       503: { description: "Cơ sở dữ liệu không khả dụng", content: { "application/json": { schema: z.toJSONSchema(errorSchema), example: error("DATABASE_UNAVAILABLE", "Không thể cập nhật trạng thái đơn hàng lúc này.") } } },
-    } } },
-    "/api/v1/admin/orders/{id}/status": { patch: { summary: "Xác nhận hoặc chuyển đơn sang giao", parameters: [...authParams, { in: "path", name: "id", required: true, schema: { type: "integer", minimum: 1 } }, { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(statusTransitionSchema), example: { expectedStatus: "PENDING", status: "PROCESSING", internalNote: "Đã xác nhận thông tin đơn." } } } }, responses: {
-      200: { description: "Đơn đã chuyển trạng thái", content: { "application/json": { schema: z.toJSONSchema(z.strictObject({ success: z.literal(true), data: detailSchema })) } } },
-      401: errorResponse("Chưa đăng nhập", "UNAUTHENTICATED", "Vui lòng đăng nhập quản trị."), 403: errorResponse("Không đủ quyền", "FORBIDDEN", "Bạn không có quyền quản trị."), 404: errorResponse("Không tìm thấy đơn", "NOT_FOUND", "Không tìm thấy đơn hàng."), 409: errorResponse("Trạng thái đã cũ hoặc bước chuyển không hợp lệ", "STALE_ORDER", "Đơn hàng đã thay đổi. Vui lòng tải lại."), 422: errorResponse("Thông tin không hợp lệ", "VALIDATION_ERROR", "Thông tin chuyển trạng thái không hợp lệ."), 503: errorResponse("Cơ sở dữ liệu không khả dụng", "DATABASE_UNAVAILABLE", "Không thể cập nhật trạng thái đơn hàng lúc này."),
     } } },
   };
 }
