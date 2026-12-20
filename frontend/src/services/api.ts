@@ -182,7 +182,7 @@ export async function getCustomerOrders(page = 1): Promise<CustomerOrderPage> {
 
 export type AdminAuthState = { user: AuthUser | null; csrfToken: string };
 export type AdminOrderSummary = { id: number; code: string; status: string; createdAt: string; deliveryDate: string; buyerName: string; buyerPhone: string; recipientName: string; recipientPhone: string; total: number };
-export type AdminOrder = AdminOrderSummary & { address: string; zoneCode: string; cardMessage: string | null; shopNote: string | null; paymentMethod: string; subtotal: number; shippingFee: number; lines: Array<{ productId: number; code: string; name: string; quantity: number; unitPrice: number; lineTotal: number }>; history: Array<{ status: string; fromStatus: string | null; createdAt: string; actor: { id: number; fullName: string; role: string }; reason: string | null; internalNote: string | null; restocked: boolean | null }> };
+export type AdminOrder = AdminOrderSummary & { address: string; zoneCode: string; cardMessage: string | null; shopNote: string | null; paymentMethod: string; paidAt: string | null; subtotal: number; shippingFee: number; lines: Array<{ productId: number; code: string; name: string; quantity: number; unitPrice: number; lineTotal: number }>; history: Array<{ status: string; fromStatus: string | null; createdAt: string; actor: { id: number; fullName: string; role: string }; reason: string | null; internalNote: string | null; restocked: boolean | null }> };
 export type AdminOrderPage = { items: AdminOrderSummary[]; page: number; pageSize: number; total: number; totalPages: number };
 export async function getAdminOrders(input: { q?: string; status?: string; orderedDate?: string; deliveryDate?: string; page: number }): Promise<AdminOrderPage> {
   const params = new URLSearchParams({ page: String(input.page) });
@@ -201,7 +201,7 @@ export async function patchAdminOrderRecipient(id: number, input: { expectedStat
   const body = await readJson(response) as { data: AdminOrder };
   return body.data;
 }
-export async function patchAdminOrderStatus(id: number, input: { expectedStatus: "PENDING" | "PROCESSING"; status: "PROCESSING" | "SHIPPING" | "CANCELLED"; reason?: string; internalNote?: string }, csrfToken: string): Promise<AdminOrder> {
+export async function patchAdminOrderStatus(id: number, input: { expectedStatus: "PENDING" | "PROCESSING" | "SHIPPING"; status: "PROCESSING" | "SHIPPING" | "CANCELLED" | "COMPLETED"; reason?: string; internalNote?: string; paidConfirmed?: true }, csrfToken: string): Promise<AdminOrder> {
   const response = await fetch(`/api/v1/admin/orders/${id}/status`, { method: "PATCH", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify(input) });
   const body = await readJson(response) as { data: AdminOrder };
   return body.data;
