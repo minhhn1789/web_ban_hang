@@ -23,6 +23,8 @@ afterAll(async () => {
   if (db) {
     const users = await db.user.findMany({ where: { email: { startsWith: prefix } }, select: { id: true } });
     await db.order.deleteMany({ where: { userId: { in: users.map(user => user.id) } } });
+    await db.product.deleteMany({ where: { name: { startsWith: prefix } } });
+    await db.category.deleteMany({ where: { name: { startsWith: prefix } } });
     await db.session.deleteMany({ where: { userId: { in: users.map(user => user.id) } } });
     await db.user.deleteMany({ where: { id: { in: users.map(user => user.id) } } });
     await db.$disconnect();
@@ -73,6 +75,49 @@ describeWithDatabase("tra cứu đơn quản trị NH-23", () => {
     expect(toShipping.body.data.status).toBe("SHIPPING");
     expect(toShipping.body.data.history.map((event: { status: string }) => event.status)).toEqual(["PENDING", "PROCESSING", "SHIPPING"]);
     expect(toShipping.body.data.history[2]).toMatchObject({ actor: { role: "ADMIN" }, internalNote: "Bàn giao đơn cho nhân viên giao." });
+  });
+
+  test("giao thất bại cần lý do, giao lại hai lần giữ lịch sử mà không đổi tồn hoặc thu COD", async () => {
+    const email = `${prefix}${randomUUID()}@example.test`;
+    const customer = await db!.user.create({ data: { fullName: "Khách Giao Thất Bại", email, phone: "0900000000", passwordHash: await argon2.hash(password), role: "CUSTOMER" } });
+    const zone = await db!.shippingZone.findUniqueOrThrow({ where: { code: "LC" } });
+    const category = await db!.category.create({ data: { name: `${prefix}${randomUUID()}` } });
+    const product = await db!.product.create({ data: { categoryId: category.id, name: `${prefix}Hoa`, description: "Hoa", imageKey: `${randomUUID()}.webp`, price: 490000, stock: 7 } });
+    const order = await db!.order.create({ data: {
+      userId: customer.id, zoneId: zone.id, zoneCode: zone.code, buyerName: customer.fullName, buyerPhone: customer.phone!, recipientName: "Người nhận", recipientPhone: "0911111111", address: "123 Đường Hoa", deliveryDate: new Date("2026-12-22T00:00:00.000Z"), paymentMethod: "COD", subtotal: 490000, shippingFee: zone.fee, total: 490000 + zone.fee, idempotencyKey: randomUUID(), requestHash: "d".repeat(64), status: "SHIPPING",
+      items: { create: { productId: product.id, productCode: "SP000001", productName: product.name, unitPrice: 490000, quantity: 1, lineTotal: 490000 } },
+      history: { create: { actorId: customer.id, fromStatus: "PROCESSING", toStatus: "SHIPPING" } },
+    } });
+    const { client, csrfToken } = await admin();
+    const endpoint = `/api/v1/admin/orders/${order.id}/status`;
+    const patchStatus = (expectedStatus: string, status: string, reason?: string) => client.patch(endpoint).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ expectedStatus, status, reason, internalNote: "Ghi chú admin riêng." });
+    const before = await db!.product.findUniqueOrThrow({ where: { id: product.id } });
+    await patchStatus("SHIPPING", "DELIVERY_FAILED").expect(422).expect(({ body }) => expect(body.error.message).toContain("lý do giao thất bại"));
+    const failedOnce = await patchStatus("SHIPPING", "DELIVERY_FAILED", "Không liên lạc được người nhận.").expect(200);
+    await patchStatus("DELIVERY_FAILED", "SHIPPING").expect(200);
+    const failedTwice = await patchStatus("SHIPPING", "DELIVERY_FAILED", "Người nhận chưa có mặt.").expect(200);
+    await patchStatus("DELIVERY_FAILED", "SHIPPING").expect(200);
+    const failedThirdTime = await patchStatus("SHIPPING", "DELIVERY_FAILED", "Không có người nhận tại địa chỉ.").expect(200);
+    await patchStatus("DELIVERY_FAILED", "SHIPPING").expect(409).expect(({ body }) => expect(body.error.code).toBe("INVALID_TRANSITION"));
+    expect(failedOnce.body.data.status).toBe("DELIVERY_FAILED");
+    expect(failedTwice.body.data.status).toBe("DELIVERY_FAILED");
+    expect(failedThirdTime.body.data.status).toBe("DELIVERY_FAILED");
+    expect(failedThirdTime.body.data.history.map((event: { status: string }) => event.status)).toEqual(["SHIPPING", "DELIVERY_FAILED", "SHIPPING", "DELIVERY_FAILED", "SHIPPING", "DELIVERY_FAILED"]);
+    expect(failedThirdTime.body.data.history.slice(1).map((event: { reason: string | null }) => event.reason)).toEqual(["Không liên lạc được người nhận.", null, "Người nhận chưa có mặt.", null, "Không có người nhận tại địa chỉ."]);
+    const persisted = await db!.order.findUniqueOrThrow({ where: { id: order.id } });
+    const after = await db!.product.findUniqueOrThrow({ where: { id: product.id } });
+    expect(persisted).toMatchObject({ status: "DELIVERY_FAILED", paidAt: null });
+    expect(after).toMatchObject({ stock: before.stock, version: before.version });
+
+    const customerClient = request.agent(app!);
+    const csrf = (await customerClient.get("/api/v1/auth/me").expect(200)).body.data.csrfToken as string;
+    await customerClient.post("/api/v1/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).send({ email, password }).expect(200);
+    const customerDetail = await customerClient.get(`/api/v1/orders/${order.id}`).expect(200);
+    expect(customerDetail.body.data.history.map((event: { status: string }) => event.status)).toEqual(["SHIPPING", "DELIVERY_FAILED", "SHIPPING", "DELIVERY_FAILED", "SHIPPING", "DELIVERY_FAILED"]);
+    expect(customerDetail.body.data.history.every((event: object) => !("reason" in event) && !("internalNote" in event))).toBe(true);
+    await db!.order.delete({ where: { id: order.id } });
+    await db!.product.delete({ where: { id: product.id } });
+    await db!.category.delete({ where: { id: category.id } });
   });
 
   test("admin sửa người nhận trong cùng vùng khi đơn còn PENDING", async () => {

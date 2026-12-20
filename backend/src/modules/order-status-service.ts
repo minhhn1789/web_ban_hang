@@ -3,7 +3,8 @@ import type { OrderStatus, PrismaClient } from "@prisma/client";
 const allowedTransitions: Partial<Record<OrderStatus, readonly OrderStatus[]>> = {
   PENDING: ["PROCESSING", "CANCELLED"],
   PROCESSING: ["SHIPPING", "CANCELLED"],
-  SHIPPING: ["COMPLETED"],
+  SHIPPING: ["COMPLETED", "DELIVERY_FAILED"],
+  DELIVERY_FAILED: ["SHIPPING"],
 };
 
 export type TransitionOrderStatusInput = {
@@ -31,8 +32,20 @@ export async function transitionOrderStatus(
   if (input.status === "COMPLETED" && input.paidConfirmed !== true) {
     return { ok: false, kind: "INVALID_TRANSITION" };
   }
+  if (input.status === "DELIVERY_FAILED" && !input.reason?.trim()) {
+    return { ok: false, kind: "INVALID_TRANSITION" };
+  }
 
   return db.$transaction(async (tx) => {
+    if (input.expectedStatus === "DELIVERY_FAILED" && input.status === "SHIPPING") {
+      const retryCount = await tx.orderStatusHistory.count({
+        where: { orderId: input.orderId, fromStatus: "DELIVERY_FAILED", toStatus: "SHIPPING" },
+      });
+      if (retryCount >= 2) {
+        return { ok: false, kind: "INVALID_TRANSITION" };
+      }
+    }
+
     const updated = await tx.order.updateMany({
       where: { id: input.orderId, status: input.expectedStatus, ...(input.userId ? { userId: input.userId } : {}) },
       data: { status: input.status, ...(input.status === "COMPLETED" ? { paidAt: new Date() } : {}) },
