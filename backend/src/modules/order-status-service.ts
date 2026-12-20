@@ -37,6 +37,15 @@ export async function transitionOrderStatus(
   }
 
   return db.$transaction(async (tx) => {
+    if (input.expectedStatus === "DELIVERY_FAILED" && input.status === "SHIPPING") {
+      const retryCount = await tx.orderStatusHistory.count({
+        where: { orderId: input.orderId, fromStatus: "DELIVERY_FAILED", toStatus: "SHIPPING" },
+      });
+      if (retryCount >= 2) {
+        return { ok: false, kind: "INVALID_TRANSITION" };
+      }
+    }
+
     const updated = await tx.order.updateMany({
       where: { id: input.orderId, status: input.expectedStatus, ...(input.userId ? { userId: input.userId } : {}) },
       data: { status: input.status, ...(input.status === "COMPLETED" ? { paidAt: new Date() } : {}) },

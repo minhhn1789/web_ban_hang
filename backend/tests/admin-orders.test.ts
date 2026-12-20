@@ -97,20 +97,23 @@ describeWithDatabase("tra cứu đơn quản trị NH-23", () => {
     await patchStatus("DELIVERY_FAILED", "SHIPPING").expect(200);
     const failedTwice = await patchStatus("SHIPPING", "DELIVERY_FAILED", "Người nhận chưa có mặt.").expect(200);
     await patchStatus("DELIVERY_FAILED", "SHIPPING").expect(200);
+    const failedThirdTime = await patchStatus("SHIPPING", "DELIVERY_FAILED", "Không có người nhận tại địa chỉ.").expect(200);
+    await patchStatus("DELIVERY_FAILED", "SHIPPING").expect(409).expect(({ body }) => expect(body.error.code).toBe("INVALID_TRANSITION"));
     expect(failedOnce.body.data.status).toBe("DELIVERY_FAILED");
     expect(failedTwice.body.data.status).toBe("DELIVERY_FAILED");
-    expect(failedTwice.body.data.history.map((event: { status: string }) => event.status)).toEqual(["SHIPPING", "DELIVERY_FAILED", "SHIPPING", "DELIVERY_FAILED"]);
-    expect(failedTwice.body.data.history.slice(1).map((event: { reason: string | null }) => event.reason)).toEqual(["Không liên lạc được người nhận.", null, "Người nhận chưa có mặt."]);
+    expect(failedThirdTime.body.data.status).toBe("DELIVERY_FAILED");
+    expect(failedThirdTime.body.data.history.map((event: { status: string }) => event.status)).toEqual(["SHIPPING", "DELIVERY_FAILED", "SHIPPING", "DELIVERY_FAILED", "SHIPPING", "DELIVERY_FAILED"]);
+    expect(failedThirdTime.body.data.history.slice(1).map((event: { reason: string | null }) => event.reason)).toEqual(["Không liên lạc được người nhận.", null, "Người nhận chưa có mặt.", null, "Không có người nhận tại địa chỉ."]);
     const persisted = await db!.order.findUniqueOrThrow({ where: { id: order.id } });
     const after = await db!.product.findUniqueOrThrow({ where: { id: product.id } });
-    expect(persisted).toMatchObject({ status: "SHIPPING", paidAt: null });
+    expect(persisted).toMatchObject({ status: "DELIVERY_FAILED", paidAt: null });
     expect(after).toMatchObject({ stock: before.stock, version: before.version });
 
     const customerClient = request.agent(app!);
     const csrf = (await customerClient.get("/api/v1/auth/me").expect(200)).body.data.csrfToken as string;
     await customerClient.post("/api/v1/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).send({ email, password }).expect(200);
     const customerDetail = await customerClient.get(`/api/v1/orders/${order.id}`).expect(200);
-    expect(customerDetail.body.data.history.map((event: { status: string }) => event.status)).toEqual(["SHIPPING", "DELIVERY_FAILED", "SHIPPING", "DELIVERY_FAILED", "SHIPPING"]);
+    expect(customerDetail.body.data.history.map((event: { status: string }) => event.status)).toEqual(["SHIPPING", "DELIVERY_FAILED", "SHIPPING", "DELIVERY_FAILED", "SHIPPING", "DELIVERY_FAILED"]);
     expect(customerDetail.body.data.history.every((event: object) => !("reason" in event) && !("internalNote" in event))).toBe(true);
     await db!.order.delete({ where: { id: order.id } });
     await db!.product.delete({ where: { id: product.id } });
