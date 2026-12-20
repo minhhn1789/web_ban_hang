@@ -143,6 +143,7 @@ export function Account() {
           </div>
         )}
         {profile && (
+          <>
           <form onSubmit={save} noValidate className="space-y-5">
             <div>
               <label className="mb-2 block text-sm font-medium" htmlFor="fullName">Họ và tên</label>
@@ -209,6 +210,7 @@ export function Account() {
             {passwordMessage && <p role={passwordMessageIsError ? "alert" : "status"} className={`text-sm ${passwordMessageIsError ? "text-[#a25360]" : "text-[#31764e]"}`}>{passwordMessage}</p>}
             <button type="submit" disabled={submitting} className="rounded-xl bg-[#253d31] px-5 py-3 font-medium text-white disabled:opacity-60">{submitting ? "Đang đổi…" : "Đổi mật khẩu"}</button>
           </form>
+          </>
         )}
         {message && !profile && auth?.user && errors.request && <p role="alert" className="mt-4 text-sm text-[#a25360]">{errors.request}</p>}
       </section>

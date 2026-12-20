@@ -215,7 +215,7 @@ export function mergeGuestCartIntoUser(userId: number) {
     const userKey = cartKey(userId);
     const guestRaw = window.localStorage.getItem(guestKey);
     const guest = parseCart(guestRaw);
-    if (guest.length === 0) return true;
+    if (guestRaw === null || guest.length === 0) return true;
 
     const previousUser = parseCart(window.localStorage.getItem(userKey));
     const previousUserRaw = window.localStorage.getItem(userKey);
