@@ -1,8 +1,8 @@
 import type { OrderStatus, PrismaClient } from "@prisma/client";
 
 const allowedTransitions: Partial<Record<OrderStatus, readonly OrderStatus[]>> = {
-  PENDING: ["PROCESSING"],
-  PROCESSING: ["SHIPPING"],
+  PENDING: ["PROCESSING", "CANCELLED"],
+  PROCESSING: ["SHIPPING", "CANCELLED"],
 };
 
 export type TransitionOrderStatusInput = {
@@ -10,6 +10,8 @@ export type TransitionOrderStatusInput = {
   actorId: number;
   expectedStatus: OrderStatus;
   status: OrderStatus;
+  userId?: number;
+  reason?: string;
   internalNote?: string;
 };
 
@@ -27,12 +29,24 @@ export async function transitionOrderStatus(
 
   return db.$transaction(async (tx) => {
     const updated = await tx.order.updateMany({
-      where: { id: input.orderId, status: input.expectedStatus },
+      where: { id: input.orderId, status: input.expectedStatus, ...(input.userId ? { userId: input.userId } : {}) },
       data: { status: input.status },
     });
     if (updated.count !== 1) {
-      const order = await tx.order.findUnique({ where: { id: input.orderId }, select: { id: true } });
+      const order = input.userId
+        ? await tx.order.findFirst({ where: { id: input.orderId, userId: input.userId }, select: { id: true } })
+        : await tx.order.findUnique({ where: { id: input.orderId }, select: { id: true } });
       return { ok: false, kind: order ? "STALE_ORDER" : "NOT_FOUND" };
+    }
+
+    if (input.status === "CANCELLED") {
+      const items = await tx.orderItem.findMany({ where: { orderId: input.orderId }, select: { productId: true, quantity: true } });
+      for (const item of items) {
+        await tx.product.update({
+          where: { id: item.productId },
+          data: { stock: { increment: item.quantity }, version: { increment: 1 } },
+        });
+      }
     }
 
     await tx.orderStatusHistory.create({
@@ -41,7 +55,9 @@ export async function transitionOrderStatus(
         actorId: input.actorId,
         fromStatus: input.expectedStatus,
         toStatus: input.status,
+        reason: input.reason || null,
         internalNote: input.internalNote || null,
+        restocked: input.status === "CANCELLED" ? true : null,
       },
     });
     return { ok: true };

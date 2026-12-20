@@ -35,8 +35,9 @@ describeWithDatabase("tra cứu đơn quản trị NH-23", () => {
     const email = `${prefix}${randomUUID()}@example.test`;
     await bootstrapAdmin(db!, { email, password });
     const client = request.agent(app!); const csrf = await client.get("/api/v1/admin/auth/csrf").expect(200);
-    await client.post("/api/v1/admin/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf.body.data.csrfToken).send({ email, password }).expect(200);
-    return client;
+    expect(csrf.headers["set-cookie"]?.[0]).toContain("Path=/api/v1/admin");
+    const login = await client.post("/api/v1/admin/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf.body.data.csrfToken).send({ email, password }).expect(200);
+    return { client, csrfToken: login.body.data.csrfToken as string };
   }
   test("lọc trước phân trang, chi tiết trả lịch sử và khách bị từ chối", async () => {
     const email = `${prefix}${randomUUID()}@example.test`;
@@ -45,7 +46,7 @@ describeWithDatabase("tra cứu đơn quản trị NH-23", () => {
     const day = new Date("2026-12-20T00:00:00.000Z");
     const order = await db!.order.create({ data: { userId: customer.id, zoneId: zone.id, zoneCode: zone.code, buyerName: customer.fullName, buyerPhone: customer.phone!, recipientName: "Trần Người Nhận", recipientPhone: "0911111111", address: "123 Đường Hoa", deliveryDate: day, cardMessage: "Chúc mừng", shopNote: "Gói cẩn thận", paymentMethod: "COD", subtotal: 490000, shippingFee: zone.fee, total: 490000 + zone.fee, idempotencyKey: randomUUID(), requestHash: "a".repeat(64), history: { create: { actorId: customer.id, toStatus: "PENDING", internalNote: "Chỉ admin xem" } } } });
     await db!.order.createMany({ data: Array.from({ length: 10 }, (_, index) => ({ userId: customer.id, zoneId: zone.id, zoneCode: zone.code, buyerName: "Khác", buyerPhone: "0922222222", recipientName: "Người nhận", recipientPhone: "0933333333", address: "456 Đường Hoa", deliveryDate: day, paymentMethod: "COD", subtotal: 100000, shippingFee: zone.fee, total: 100000 + zone.fee, idempotencyKey: randomUUID(), requestHash: `${index}`.padEnd(64, "b") })) });
-    const client = await admin();
+    const { client, csrfToken } = await admin();
     const orderCode = orderCodeForId(order.id);
     const filtered = await client.get(`/api/v1/admin/orders?q=${encodeURIComponent(orderCode)}&status=PENDING&deliveryDate=2026-12-20&page=1`).expect(200);
     expect(filtered.body.data).toHaveLength(1);
@@ -61,14 +62,14 @@ describeWithDatabase("tra cứu đơn quản trị NH-23", () => {
     await customerClient.get("/api/v1/admin/orders").expect(403);
     await customerClient.patch(`/api/v1/admin/orders/${order.id}/status`).send({ expectedStatus: "PENDING", status: "PROCESSING" }).expect(403);
 
-    await client.patch(`/api/v1/admin/orders/${order.id}/status`).send({ expectedStatus: "PENDING", status: "SHIPPING" }).expect(409);
+    await client.patch(`/api/v1/admin/orders/${order.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ expectedStatus: "PENDING", status: "SHIPPING" }).expect(409);
     const secondAdmin = await admin();
     const transitions = await Promise.all([
-      client.patch(`/api/v1/admin/orders/${order.id}/status`).send({ expectedStatus: "PENDING", status: "PROCESSING" }),
-      secondAdmin.patch(`/api/v1/admin/orders/${order.id}/status`).send({ expectedStatus: "PENDING", status: "PROCESSING" }),
+      client.patch(`/api/v1/admin/orders/${order.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ expectedStatus: "PENDING", status: "PROCESSING" }),
+      secondAdmin.client.patch(`/api/v1/admin/orders/${order.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", secondAdmin.csrfToken).send({ expectedStatus: "PENDING", status: "PROCESSING" }),
     ]);
     expect(transitions.map((response) => response.status).sort()).toEqual([200, 409]);
-    const toShipping = await client.patch(`/api/v1/admin/orders/${order.id}/status`).send({ expectedStatus: "PROCESSING", status: "SHIPPING", internalNote: "Bàn giao đơn cho nhân viên giao." }).expect(200);
+    const toShipping = await client.patch(`/api/v1/admin/orders/${order.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ expectedStatus: "PROCESSING", status: "SHIPPING", internalNote: "Bàn giao đơn cho nhân viên giao." }).expect(200);
     expect(toShipping.body.data.status).toBe("SHIPPING");
     expect(toShipping.body.data.history.map((event: { status: string }) => event.status)).toEqual(["PENDING", "PROCESSING", "SHIPPING"]);
     expect(toShipping.body.data.history[2]).toMatchObject({ actor: { role: "ADMIN" }, internalNote: "Bàn giao đơn cho nhân viên giao." });

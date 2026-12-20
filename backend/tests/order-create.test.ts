@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { createApp } from "../src/app.js";
 import { seedShippingZones } from "../src/shipping.js";
+import { bootstrapAdmin } from "../prisma/bootstrap-admin.js";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const describeWithDatabase = databaseUrl ? describe : describe.skip;
@@ -42,6 +43,14 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     const client = request.agent(app!);
     const csrf = (await client.get("/api/v1/auth/me").expect(200)).body.data.csrfToken as string;
     const login = await client.post("/api/v1/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).send({ email, password }).expect(200);
+    return { client, csrf: login.body.data.csrfToken as string };
+  }
+  async function admin() {
+    const email = `${prefix}admin-${randomUUID()}@example.test`;
+    await bootstrapAdmin(db!, { email, password });
+    const client = request.agent(app!);
+    const csrf = await client.get("/api/v1/admin/auth/csrf").expect(200);
+    const login = await client.post("/api/v1/admin/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf.body.data.csrfToken).send({ email, password }).expect(200);
     return { client, csrf: login.body.data.csrfToken as string };
   }
   function appThatDropsFirstCreateResponse() {
@@ -136,6 +145,64 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     expect(detail.body.data.history[0]).not.toHaveProperty("reason");
     expect(detail.body.data.history[0]).not.toHaveProperty("internalNote");
     await b.client.get(`/api/v1/orders/${created.body.data.id}`).expect(404);
+  });
+
+  test("chủ đơn hủy PENDING hoàn tồn và tăng version đúng một lần khi gửi đồng thời", async () => {
+    const { products, zone } = await fixtures([3]); const owner = await customer(); const other = await customer();
+    const created = await submit(owner.client, owner.csrf, randomUUID(), body(products, zone.id, zone.fee)).expect(201);
+    const before = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    await other.client.post(`/api/v1/orders/${created.body.data.id}/cancel`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", other.csrf).send({}).expect(404);
+    const cancellations = await Promise.all([
+      owner.client.post(`/api/v1/orders/${created.body.data.id}/cancel`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", owner.csrf).send({ reason: "Tôi đổi ý." }),
+      owner.client.post(`/api/v1/orders/${created.body.data.id}/cancel`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", owner.csrf).send({}),
+    ]);
+    expect(cancellations.map(response => response.status).sort()).toEqual([200, 409]);
+    const after = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    expect(after.stock).toBe(before.stock + 1);
+    expect(after.version).toBe(before.version + 1);
+    expect(await db!.orderStatusHistory.count({ where: { orderId: created.body.data.id, toStatus: "CANCELLED" } })).toBe(1);
+    expect(cancellations.find(response => response.status === 200)?.body.data.history.at(-1)).toMatchObject({ status: "CANCELLED" });
+  });
+
+  test("khách hủy đồng thời admin xác nhận thì chỉ một thao tác thắng", async () => {
+    const { products, zone } = await fixtures([3]); const owner = await customer(); const staff = await admin();
+    const created = await submit(owner.client, owner.csrf, randomUUID(), body(products, zone.id, zone.fee)).expect(201);
+    const before = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    const race = await Promise.all([
+      owner.client.post(`/api/v1/orders/${created.body.data.id}/cancel`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", owner.csrf).send({ reason: "Tôi đổi ý." }),
+      staff.client.patch(`/api/v1/admin/orders/${created.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PENDING", status: "PROCESSING" }),
+    ]);
+    expect(race.map(response => response.status).sort()).toEqual([200, 409]);
+    const order = await db!.order.findUniqueOrThrow({ where: { id: created.body.data.id } });
+    const after = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    expect(["CANCELLED", "PROCESSING"]).toContain(order.status);
+    expect(after.stock).toBe(before.stock + (order.status === "CANCELLED" ? 1 : 0));
+    expect(after.version).toBe(before.version + (order.status === "CANCELLED" ? 1 : 0));
+    expect(await db!.orderStatusHistory.count({ where: { orderId: order.id, toStatus: { in: ["CANCELLED", "PROCESSING"] } } })).toBe(1);
+  });
+
+  test("admin phải ghi lý do hủy và không thể hủy đơn đã chuyển sang giao", async () => {
+    const { products, zone } = await fixtures([4]); const owner = await customer(); const staff = await admin();
+    const adminCancelled = await submit(owner.client, owner.csrf, randomUUID(), body(products, zone.id, zone.fee)).expect(201);
+    const beforeCancel = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    await staff.client.patch(`/api/v1/admin/orders/${adminCancelled.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PENDING", status: "CANCELLED" }).expect(422);
+    const cancelled = await staff.client.patch(`/api/v1/admin/orders/${adminCancelled.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PENDING", status: "CANCELLED", reason: "Khách yêu cầu hủy." }).expect(200);
+    expect(cancelled.body.data.history.at(-1)).toMatchObject({ status: "CANCELLED", reason: "Khách yêu cầu hủy.", restocked: true });
+    expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(beforeCancel.stock + 1);
+
+    const processingOrder = await submit(owner.client, owner.csrf, randomUUID(), body(products, zone.id, zone.fee)).expect(201);
+    await staff.client.patch(`/api/v1/admin/orders/${processingOrder.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PENDING", status: "PROCESSING" }).expect(200);
+    const beforeProcessingCancel = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    const processingCancelled = await staff.client.patch(`/api/v1/admin/orders/${processingOrder.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PROCESSING", status: "CANCELLED", reason: "Cửa hàng không thể chuẩn bị mẫu." }).expect(200);
+    expect(processingCancelled.body.data.history.at(-1)).toMatchObject({ status: "CANCELLED", reason: "Cửa hàng không thể chuẩn bị mẫu.", restocked: true });
+    expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(beforeProcessingCancel.stock + 1);
+
+    const inDelivery = await submit(owner.client, owner.csrf, randomUUID(), body(products, zone.id, zone.fee)).expect(201);
+    await staff.client.patch(`/api/v1/admin/orders/${inDelivery.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PENDING", status: "PROCESSING" }).expect(200);
+    await staff.client.patch(`/api/v1/admin/orders/${inDelivery.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PROCESSING", status: "SHIPPING" }).expect(200);
+    const beforeRejectedCancel = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    await owner.client.post(`/api/v1/orders/${inDelivery.body.data.id}/cancel`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", owner.csrf).send({}).expect(409);
+    expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(beforeRejectedCancel.stock);
   });
 
   test("từ chối cùng sản phẩm có giá preview không nhất quán", async () => {

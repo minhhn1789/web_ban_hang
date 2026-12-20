@@ -6,6 +6,7 @@ import { findActiveSession } from "./auth/service.js";
 import { validateCsrf } from "./auth/csrf.js";
 import { apiError, validationFields } from "./auth/schemas.js";
 import { orderCodeForId } from "./order-format.js";
+import { transitionOrderStatus } from "./order-status-service.js";
 
 const previewBody = z.strictObject({
   items: z.array(z.strictObject({
@@ -32,6 +33,7 @@ const orderResult = z.strictObject({
   history: z.array(z.object({ status: z.string(), createdAt: z.string().datetime() })),
 });
 const orderSuccess = z.strictObject({ success: z.literal(true), data: orderResult });
+const cancellationBody = z.strictObject({ reason: z.string().trim().max(500).optional() });
 const customerOrdersQuery = z.strictObject({ page: z.string().optional().default("1").regex(/^[1-9]\d*$/, "Trang đơn hàng không hợp lệ.").transform(Number).pipe(z.number().int().positive("Trang đơn hàng không hợp lệ.").refine(Number.isSafeInteger, "Trang đơn hàng không hợp lệ.")) });
 const orderExample = {
   success: true,
@@ -237,6 +239,26 @@ export function createOrdersRouter(db: PrismaClient) {
     if (!order) { res.status(404).json(error("NOT_FOUND", "Không tìm thấy đơn hàng.")); return; }
     res.json({ success: true, data: order });
   });
+  router.post("/api/v1/orders/:id/cancel", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (!validateCsrf(req, res)) return;
+    const session = await findActiveSession(db, req).catch(() => null);
+    if (!session) { res.status(401).json(error("UNAUTHENTICATED", "Vui lòng đăng nhập để hủy đơn.")); return; }
+    if (session.user.role !== "CUSTOMER") { res.status(403).json(error("FORBIDDEN", "Chỉ khách hàng được hủy đơn của mình.")); return; }
+    const id = z.coerce.number().int().positive().safeParse(req.params.id);
+    if (!id.success) { res.status(404).json(error("NOT_FOUND", "Không tìm thấy đơn hàng.")); return; }
+    const body = cancellationBody.safeParse(req.body ?? {});
+    if (!body.success) { res.status(422).json(error("VALIDATION_ERROR", "Lý do hủy đơn không hợp lệ.")); return; }
+    try {
+      const result = await transitionOrderStatus(db, { orderId: id.data, userId: session.user.id, actorId: session.user.id, expectedStatus: "PENDING", status: "CANCELLED", reason: body.data.reason });
+      if (!result.ok) {
+        const messages = { NOT_FOUND: "Không tìm thấy đơn hàng.", INVALID_TRANSITION: "Không thể hủy đơn ở trạng thái hiện tại.", STALE_ORDER: "Đơn hàng đã thay đổi. Vui lòng tải lại." };
+        res.status(result.kind === "NOT_FOUND" ? 404 : 409).json(error(result.kind, messages[result.kind]));
+        return;
+      }
+      res.json({ success: true, data: await orderDetail(db, id.data, session.user.id) });
+    } catch { res.status(503).json(error("DATABASE_UNAVAILABLE", "Không thể hủy đơn hàng lúc này.")); }
+  });
   router.get("/api/v1/orders", async (req, res) => {
     res.set("Cache-Control", "no-store");
     const session = await findActiveSession(db, req).catch(() => null);
@@ -301,6 +323,32 @@ export function ordersOpenApiPaths() {
       summary: "Đọc chi tiết đơn của khách hiện tại",
       parameters: [{ in: "path", name: "id", required: true, schema: { type: "integer", minimum: 1 } }],
       responses: { 200: response("Chi tiết đơn và thông tin COD", orderSuccess, orderExample), 401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để xem đơn hàng.")), 404: response("Không tìm thấy đơn của khách hiện tại", apiErrorSchema, error("NOT_FOUND", "Không tìm thấy đơn hàng.")) },
+    } },
+    "/api/v1/orders/{id}/cancel": { post: {
+      summary: "Khách hủy đơn đang chờ xác nhận",
+      parameters: [
+        { in: "cookie", name: "NH_SESSION", required: true, schema: { type: "string" } },
+        { in: "cookie", name: "NH_CSRF", required: true, schema: { type: "string" } },
+        { in: "path", name: "id", required: true, schema: { type: "integer", minimum: 1 } },
+        { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } },
+        { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } },
+      ],
+      requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(cancellationBody), example: { reason: "Tôi muốn đổi mẫu hoa." } } } },
+      responses: {
+        200: response("Đơn đã hủy và hoàn tồn", orderSuccess, { ...orderExample, data: { ...orderExample.data, status: "CANCELLED", history: [...orderExample.data.history, { status: "CANCELLED", createdAt: "2026-12-16T04:00:00.000Z" }] } }),
+        401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để hủy đơn.")),
+        403: responseExamples("Sai vai trò hoặc CSRF không hợp lệ", apiErrorSchema, {
+          forbidden: { summary: "Sai vai trò", value: error("FORBIDDEN", "Chỉ khách hàng được hủy đơn của mình.") },
+          csrfInvalid: { summary: "CSRF thiếu hoặc sai", value: error("CSRF_INVALID", "Yêu cầu không hợp lệ. Vui lòng tải lại trang và thử lại.") },
+        }),
+        404: response("Không tìm thấy đơn của khách hiện tại", apiErrorSchema, error("NOT_FOUND", "Không tìm thấy đơn hàng.")),
+        409: responseExamples("Đơn không còn ở trạng thái chờ hoặc bước chuyển không hợp lệ", apiErrorSchema, {
+          staleOrder: { summary: "Đơn đã thay đổi", value: error("STALE_ORDER", "Đơn hàng đã thay đổi. Vui lòng tải lại.") },
+          invalidTransition: { summary: "Không thể hủy đơn", value: error("INVALID_TRANSITION", "Không thể hủy đơn ở trạng thái hiện tại.") },
+        }),
+        422: response("Lý do không hợp lệ", apiErrorSchema, error("VALIDATION_ERROR", "Lý do hủy đơn không hợp lệ.")),
+        503: response("Cơ sở dữ liệu không khả dụng", apiErrorSchema, error("DATABASE_UNAVAILABLE", "Không thể hủy đơn hàng lúc này.")),
+      },
     } },
     "/api/v1/orders/preview": { post: {
     summary: "Tính trước đơn COD mà không tạo đơn hoặc trừ tồn",

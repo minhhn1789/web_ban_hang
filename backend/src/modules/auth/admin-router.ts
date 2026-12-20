@@ -91,7 +91,7 @@ export function adminAuthOpenApiPaths() {
   });
   return {
     "/api/v1/admin/auth/csrf": { get: { summary: "Cấp CSRF riêng cho cửa đăng nhập quản trị", responses: {
-      200: { description: "CSRF token", headers: setCookieHeader("Cookie HttpOnly NH_ADMIN_CSRF; Path=/api/v1/admin/auth; Max-Age=3600; SameSite=Lax (thêm Secure khi HTTPS)."), content: { "application/json": { schema: z.toJSONSchema(csrfToken) } } },
+      200: { description: "CSRF token", headers: setCookieHeader("Cookie HttpOnly NH_ADMIN_CSRF; Path=/api/v1/admin; Max-Age=3600; SameSite=Lax (thêm Secure khi HTTPS)."), content: { "application/json": { schema: z.toJSONSchema(csrfToken) } } },
       500: errorResponse("INTERNAL_ERROR", "Không thể cấp CSRF token."),
     } } },
     "/api/v1/admin/auth/me": { get: { summary: "Kiểm tra phiên ADMIN hiện tại", parameters: [
@@ -107,13 +107,13 @@ export function adminAuthOpenApiPaths() {
         summary: "Đăng nhập quản trị",
         description: "Chỉ ADMIN đăng nhập được. Lỗi thông tin sai và sai vai trò giống nhau. Phiên hết hạn tuyệt đối sau 8 giờ.",
         parameters: [
-          { in: "cookie", name: "NH_ADMIN_CSRF", required: true, schema: { type: "string" }, description: "Cookie HttpOnly, Path=/api/v1/admin/auth, do GET /admin/auth/csrf cấp." },
+          { in: "cookie", name: "NH_ADMIN_CSRF", required: true, schema: { type: "string" }, description: "Cookie HttpOnly, Path=/api/v1/admin, do GET /admin/auth/csrf cấp." },
           { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } },
           { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } },
         ],
         requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(login), example: { email: "admin@example.com", password: "hoa-tuoi-2026" } } } },
         responses: {
-          200: { description: "Đăng nhập thành công.", headers: setCookieHeader("Set NH_SESSION HttpOnly tại Path=/api/v1 trong 8 giờ và NH_ADMIN_CSRF HttpOnly tại Path=/api/v1/admin/auth; SameSite=Lax (thêm Secure khi HTTPS)."), content: { "application/json": { schema: z.toJSONSchema(loginSuccess) } } },
+          200: { description: "Đăng nhập thành công.", headers: setCookieHeader("Set NH_SESSION HttpOnly tại Path=/api/v1 trong 8 giờ và NH_ADMIN_CSRF HttpOnly tại Path=/api/v1/admin; SameSite=Lax (thêm Secure khi HTTPS)."), content: { "application/json": { schema: z.toJSONSchema(loginSuccess) } } },
           401: errorResponse("INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng."),
           403: errorResponse("CSRF_INVALID", "Yêu cầu CSRF không hợp lệ."),
           422: errorResponse("VALIDATION_ERROR", "Dữ liệu không hợp lệ."),
@@ -124,11 +124,11 @@ export function adminAuthOpenApiPaths() {
     },
     "/api/v1/admin/auth/logout": { post: { summary: "Đăng xuất quản trị", parameters: [
       { in: "cookie", name: "NH_SESSION", required: true, schema: { type: "string" }, description: "Cookie phiên HttpOnly, Path=/api/v1." },
-      { in: "cookie", name: "NH_ADMIN_CSRF", required: true, schema: { type: "string" }, description: "Cookie HttpOnly, Path=/api/v1/admin/auth." },
+      { in: "cookie", name: "NH_ADMIN_CSRF", required: true, schema: { type: "string" }, description: "Cookie HttpOnly, Path=/api/v1/admin." },
       { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } },
       { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } },
     ], responses: {
-      200: { description: "Đã đăng xuất", headers: setCookieHeader("Xóa NH_SESSION tại Path=/api/v1 (Max-Age=0) và xoay NH_ADMIN_CSRF tại Path=/api/v1/admin/auth (Max-Age=3600); cookie HttpOnly, SameSite=Lax."), content: { "application/json": { schema: z.toJSONSchema(logoutSuccess) } } },
+      200: { description: "Đã đăng xuất", headers: setCookieHeader("Xóa NH_SESSION tại Path=/api/v1 (Max-Age=0) và xoay NH_ADMIN_CSRF tại Path=/api/v1/admin (Max-Age=3600); cookie HttpOnly, SameSite=Lax."), content: { "application/json": { schema: z.toJSONSchema(logoutSuccess) } } },
       401: errorResponse("UNAUTHENTICATED", "Chưa đăng nhập quản trị hoặc phiên đã hết hạn."),
       403: errorResponse("CSRF_INVALID", "Yêu cầu CSRF không hợp lệ."),
       500: errorResponse("INTERNAL_ERROR", "Không thể đăng xuất lúc này."),
