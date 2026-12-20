@@ -3,6 +3,7 @@ import { getAdminOrder, getAdminOrders, patchAdminOrderRecipient, patchAdminOrde
 import type { AdminOrder, AdminOrderPage } from "../services/api";
 
 const labels: Record<string, string> = { PENDING: "Chờ xác nhận", PROCESSING: "Đang xử lý", SHIPPING: "Đang giao", COMPLETED: "Hoàn thành", CANCELLED: "Đã hủy", DELIVERY_FAILED: "Giao thất bại", CLOSED_FAILED: "Đã đóng sau giao thất bại" };
+function isEditableOrderStatus(status: string): status is "PENDING" | "PROCESSING" { return status === "PENDING" || status === "PROCESSING"; }
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
 const date = (value: string) => new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(value));
 
@@ -35,13 +36,13 @@ export function AdminOrders({ orderId, csrfToken }: { orderId?: number; csrfToke
     finally { setLoading(false); }
   }
   async function transitionTo(status: "PROCESSING" | "SHIPPING" | "CANCELLED") {
-    if (!order) return;
+    if (!order || !isEditableOrderStatus(order.status)) return;
     if (status === "CANCELLED" && !cancelReason.trim()) { setTransitionError("Vui lòng nhập lý do hủy."); return; }
     const confirmation = status === "CANCELLED" ? "Xác nhận hủy đơn và hoàn tồn?" : status === "PROCESSING" ? "Xác nhận bắt đầu xử lý đơn này?" : "Xác nhận chuyển đơn sang đang giao?";
     if (!window.confirm(confirmation)) return;
     setTransitioning(true); setTransitionError("");
     try {
-      setOrder(await patchAdminOrderStatus(order.id, { expectedStatus: order.status as "PENDING" | "PROCESSING", status, reason: status === "CANCELLED" ? cancelReason.trim() : undefined, internalNote: internalNote.trim() || undefined }, csrfToken));
+      setOrder(await patchAdminOrderStatus(order.id, { expectedStatus: order.status, status, reason: status === "CANCELLED" ? cancelReason.trim() : undefined, internalNote: internalNote.trim() || undefined }, csrfToken));
       setInternalNote("");
       setCancelReason("");
     } catch (cause) {
@@ -51,10 +52,10 @@ export function AdminOrders({ orderId, csrfToken }: { orderId?: number; csrfToke
   }
   async function saveRecipient(event: FormEvent) {
     event.preventDefault();
-    if (!order || !window.confirm("Lưu thông tin người nhận mới cho đơn này?")) return;
+    if (!order || !isEditableOrderStatus(order.status) || !window.confirm("Lưu thông tin người nhận mới cho đơn này?")) return;
     setTransitioning(true); setTransitionError("");
     try {
-      setOrder(await patchAdminOrderRecipient(order.id, { expectedStatus: order.status as "PENDING" | "PROCESSING", recipientName, recipientPhone, address: recipientAddress }, csrfToken));
+      setOrder(await patchAdminOrderRecipient(order.id, { expectedStatus: order.status, recipientName, recipientPhone, address: recipientAddress }, csrfToken));
     } catch (cause) {
       setTransitionError(cause instanceof RequestError ? cause.message : "Không thể cập nhật người nhận lúc này.");
       if (cause instanceof RequestError && cause.status === 409) await load();
