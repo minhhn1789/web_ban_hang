@@ -38,8 +38,8 @@ test("NH-30: lỗi tải phí giao hiển thị bằng tiếng Việt", async ({
   await page.route("**/api/v1/admin/auth/csrf", (route) => route.fulfill({ json: { success: true, data: { csrfToken: "csrf" } } }));
   await page.route("**/api/v1/admin/auth/me", (route) => route.fulfill({ json: { success: true, data: { user: admin } } }));
   await page.route("**/api/v1/admin/shipping-zones**", (route) => route.fulfill({
-    status: 422,
-    json: { success: false, error: { code: "VALIDATION_ERROR", message: "Không thể tải phí giao lúc này." } },
+    status: 503,
+    json: { success: false, error: { code: "DATABASE_UNAVAILABLE", message: "Không thể tải phí giao lúc này." } },
   }));
   await page.goto("/admin/shipping");
   await expect(page.getByRole("alert")).toContainText("Không thể tải phí giao lúc này.");
