@@ -181,6 +181,21 @@ export async function getCustomerOrders(page = 1): Promise<CustomerOrderPage> {
 }
 
 export type AdminAuthState = { user: AuthUser | null; csrfToken: string };
+export type AdminShippingZone = { id: number; code: "FL" | "LC" | "TL"; fee: number };
+export async function getAdminShippingZones(): Promise<AdminShippingZone[]> {
+  const response = await fetch("/api/v1/admin/shipping-zones", { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: AdminShippingZone[] };
+  return body.data;
+}
+export async function updateAdminShippingFee(id: number, fee: number, csrfToken: string): Promise<AdminShippingZone> {
+  const response = await fetch(`/api/v1/admin/shipping-zones/${id}`, {
+    method: "PATCH", credentials: "same-origin", cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify({ fee }),
+  });
+  const body = await readJson(response) as { data: AdminShippingZone };
+  return body.data;
+}
 export type AdminOrderSummary = { id: number; code: string; status: string; createdAt: string; deliveryDate: string; buyerName: string; buyerPhone: string; recipientName: string; recipientPhone: string; total: number };
 export type AdminOrder = AdminOrderSummary & { address: string; zoneCode: string; cardMessage: string | null; shopNote: string | null; paymentMethod: string; paidAt: string | null; subtotal: number; shippingFee: number; lines: Array<{ productId: number; code: string; name: string; quantity: number; unitPrice: number; lineTotal: number }>; history: Array<{ status: string; fromStatus: string | null; createdAt: string; actor: { id: number; fullName: string; role: string }; reason: string | null; internalNote: string | null; restocked: boolean | null }> };
 export type AdminOrderPage = { items: AdminOrderSummary[]; page: number; pageSize: number; total: number; totalPages: number };
