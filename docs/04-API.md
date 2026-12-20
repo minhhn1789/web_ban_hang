@@ -85,8 +85,8 @@ Mọi danh sách quản trị phân trang nhận page, trả 10 dòng và meta. 
 | GET /admin/orders/:id | → chi tiết quản trị |
 | PATCH /admin/orders/:id/status | expectedStatus,status và các trường điều kiện dưới đây → chi tiết mới |
 | PATCH /admin/orders/:id/recipient | expectedStatus,recipientName,recipientPhone,address → chi tiết mới. Chỉ cập nhật nguyên tử khi expectedStatus khớp PENDING hoặc PROCESSING hiện tại; cấm đổi vùng. |
-| GET /admin/customers | q (tên, email, điện thoại),registeredDate,page → id,fullName,email,phone,createdAt |
-| GET /admin/customers/:id | page → hồ sơ khách và lịch sử đơn phân trang |
+| GET /admin/customers | q tìm tên/email/điện thoại và registeredDate theo ngày cửa hàng (Asia/Ho_Chi_Minh) trước phân trang 10 dòng → id,fullName,email,phone,createdAt. Chỉ CUSTOMER. |
+| GET /admin/customers/:id | page → hồ sơ CUSTOMER chỉ đọc và các đơn liên quan, phân trang 10 dòng. Chỉ xuất trường hồ sơ được phép, không có thông tin xác thực. |
 | GET /admin/shipping-zones | → id,code,fee |
 | PATCH /admin/shipping-zones/:id | fee → vùng đã sửa |
 

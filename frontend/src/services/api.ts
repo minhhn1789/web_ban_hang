@@ -206,6 +206,23 @@ export async function patchAdminOrderStatus(id: number, input: { expectedStatus:
   const body = await readJson(response) as { data: AdminOrder };
   return body.data;
 }
+export type AdminCustomer = { id: number; fullName: string; email: string; phone: string | null; createdAt: string };
+export type AdminCustomerOrder = { id: number; code: string; status: string; createdAt: string; deliveryDate: string; total: number };
+export type AdminCustomerPage = { items: AdminCustomer[]; page: number; pageSize: number; total: number; totalPages: number };
+export type AdminCustomerDetail = AdminCustomer & { orders: AdminCustomerOrder[]; meta: Omit<AdminCustomerPage, "items"> };
+export async function getAdminCustomers(input: { q?: string; registeredDate?: string; page: number }): Promise<AdminCustomerPage> {
+  const params = new URLSearchParams({ page: String(input.page) });
+  if (input.q) params.set("q", input.q);
+  if (input.registeredDate) params.set("registeredDate", input.registeredDate);
+  const response = await fetch(`/api/v1/admin/customers?${params}`, { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: AdminCustomer[]; meta: Omit<AdminCustomerPage, "items"> };
+  return { items: body.data, ...body.meta };
+}
+export async function getAdminCustomer(id: number, page = 1): Promise<AdminCustomerDetail> {
+  const response = await fetch(`/api/v1/admin/customers/${id}?page=${page}`, { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: AdminCustomerDetail };
+  return body.data;
+}
 export type Category = { id: number; code: string; name: string; isVisible: boolean };
 export type PublicCategory = Pick<Category, "id" | "code" | "name">;
 export type CategoryPage = { items: Category[]; page: number; pageSize: number; total: number; totalPages: number };
