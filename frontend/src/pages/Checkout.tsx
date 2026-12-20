@@ -191,7 +191,7 @@ export function Checkout() {
 
   const bounds = dateBounds();
   const invalidDate = !!deliveryDate && (deliveryDate < bounds.min || deliveryDate > bounds.max);
-  const emptyCart = !loading && cart.length === 0;
+  const emptyCart = !loading && cart.length === 0 && !pendingAttempt;
 
   return <main className="min-h-svh bg-[#f8f5ef] text-[#253d31]"><StoreHeader />
     <section className="mx-auto max-w-6xl px-5 pb-16 pt-10 md:pt-14" aria-labelledby="checkout-title">
