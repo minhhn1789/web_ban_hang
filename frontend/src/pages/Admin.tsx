@@ -78,7 +78,7 @@ export function AdminPage({ loginPage, categoriesPage = false, productsPage = fa
   if (loginPage) return <AdminLogin />;
   if (loading || !auth?.user) return <main className="grid min-h-svh place-items-center bg-[#f8f5ef] text-sm text-[#55665d]">Đang xác minh quyền quản trị…</main>;
   return <AdminShell user={auth.user} csrfToken={auth.csrfToken}>
-    {categoriesPage ? <AdminCategories auth={auth} /> : ordersPage || orderId ? <AdminOrders orderId={orderId} /> : productsPage || productCreatePage || productEditId ? <AdminProducts auth={auth} createPage={productCreatePage} editPage={productEditId !== undefined} productId={productEditId} /> : <><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Khu vực quản trị</p>
+    {categoriesPage ? <AdminCategories auth={auth} /> : ordersPage || orderId ? <AdminOrders orderId={orderId} csrfToken={auth.csrfToken} /> : productsPage || productCreatePage || productEditId ? <AdminProducts auth={auth} createPage={productCreatePage} editPage={productEditId !== undefined} productId={productEditId} /> : <><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Khu vực quản trị</p>
       <h1 className="my-4 text-4xl">Tổng quan</h1><p className="max-w-2xl text-sm leading-6 text-[#55665d]">Bảng điều khiển sẽ hiển thị số liệu và đơn hàng gần nhất.</p></>}
   </AdminShell>;
 }
