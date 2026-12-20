@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { getAdminOrder, getAdminOrders, RequestError } from "../services/api";
+import { getAdminOrder, getAdminOrders, patchAdminOrderStatus, RequestError } from "../services/api";
 import type { AdminOrder, AdminOrderPage } from "../services/api";
 
 const labels: Record<string, string> = { PENDING: "Chờ xác nhận", PROCESSING: "Đang xử lý", SHIPPING: "Đang giao", COMPLETED: "Hoàn thành", CANCELLED: "Đã hủy", DELIVERY_FAILED: "Giao thất bại", CLOSED_FAILED: "Đã đóng sau giao thất bại" };
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
 const date = (value: string) => new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(value));
 
-export function AdminOrders({ orderId }: { orderId?: number }) {
+export function AdminOrders({ orderId, csrfToken }: { orderId?: number; csrfToken: string }) {
   const initial = new URLSearchParams(window.location.search);
   const [q, setQ] = useState(initial.get("q") ?? "");
   const [status, setStatus] = useState(initial.get("status") ?? "");
@@ -15,6 +15,9 @@ export function AdminOrders({ orderId }: { orderId?: number }) {
   const [page, setPage] = useState<AdminOrderPage | null>(null);
   const [order, setOrder] = useState<AdminOrder | null>(null);
   const [error, setError] = useState("");
+  const [transitionError, setTransitionError] = useState("");
+  const [internalNote, setInternalNote] = useState("");
+  const [transitioning, setTransitioning] = useState(false);
   const [loading, setLoading] = useState(true);
   async function load(listPage = 1) {
     setLoading(true); setError("");
@@ -23,6 +26,17 @@ export function AdminOrders({ orderId }: { orderId?: number }) {
       else setPage(await getAdminOrders({ q, status: status || undefined, orderedDate: orderedDate || undefined, deliveryDate: deliveryDate || undefined, page: listPage }));
     } catch (cause) { setError(cause instanceof RequestError ? cause.message : "Không thể tải đơn hàng lúc này."); }
     finally { setLoading(false); }
+  }
+  async function transitionTo(status: "PROCESSING" | "SHIPPING") {
+    if (!order || !window.confirm(status === "PROCESSING" ? "Xác nhận bắt đầu xử lý đơn này?" : "Xác nhận chuyển đơn sang đang giao?")) return;
+    setTransitioning(true); setTransitionError("");
+    try {
+      setOrder(await patchAdminOrderStatus(order.id, { expectedStatus: order.status as "PENDING" | "PROCESSING", status, internalNote: internalNote.trim() || undefined }, csrfToken));
+      setInternalNote("");
+    } catch (cause) {
+      setTransitionError(cause instanceof RequestError ? cause.message : "Không thể cập nhật trạng thái đơn hàng lúc này.");
+      if (cause instanceof RequestError && cause.status === 409) await load();
+    } finally { setTransitioning(false); }
   }
   function navigateListPage(nextPage: number) {
     const params = new URLSearchParams(window.location.search);
@@ -50,6 +64,8 @@ export function AdminOrders({ orderId }: { orderId?: number }) {
       <button className="self-end rounded-lg bg-[#253d31] px-4 py-2 text-white">Lọc đơn</button>
     </form>
     {page && (page.items.length ? <><div className="overflow-x-auto rounded-2xl bg-white shadow-sm"><table className="w-full min-w-[760px] text-left text-sm"><thead><tr className="border-b"><th className="p-4">Mã / ngày đặt</th><th className="p-4">Người đặt</th><th className="p-4">Người nhận</th><th className="p-4">Ngày giao</th><th className="p-4">Trạng thái</th><th className="p-4">Tổng</th></tr></thead><tbody>{page.items.map(item => <tr key={item.id} className="border-b last:border-0"><td className="p-4"><a className="underline" href={`/admin/orders/${item.id}`}>{item.code}</a><span className="block text-xs">{date(item.createdAt)}</span></td><td className="p-4">{item.buyerName}<span className="block text-xs">{item.buyerPhone}</span></td><td className="p-4">{item.recipientName}<span className="block text-xs">{item.recipientPhone}</span></td><td className="p-4">{date(item.deliveryDate)}</td><td className="p-4">{labels[item.status] ?? item.status}</td><td className="p-4">{money.format(item.total)}</td></tr>)}</tbody></table></div><nav aria-label="Phân trang đơn" className="mt-4 flex items-center justify-between"><button disabled={page.page <= 1} onClick={() => navigateListPage(page.page - 1)} className="rounded-lg border px-3 py-2 disabled:opacity-50">Trang trước</button><span>Trang {page.page} / {Math.max(1,page.totalPages)}</span><button disabled={page.page >= page.totalPages} onClick={() => navigateListPage(page.page + 1)} className="rounded-lg border px-3 py-2 disabled:opacity-50">Trang sau</button></nav></> : <p>Không có đơn phù hợp.</p>)}</>}
-    {!loading && !error && order && <div className="mt-6 space-y-5 rounded-2xl bg-white p-5 shadow-sm sm:p-7"><div className="grid gap-3 sm:grid-cols-2"><p>Mã đơn: <strong>{order.code}</strong></p><p>Trạng thái: <strong>{labels[order.status] ?? order.status}</strong></p><p>Ngày đặt: {date(order.createdAt)}</p><p>Ngày giao: {date(order.deliveryDate)}</p><p>Người đặt: {order.buyerName} · {order.buyerPhone}</p><p>Người nhận: {order.recipientName} · {order.recipientPhone}</p><p className="sm:col-span-2">Địa chỉ: {order.address} ({order.zoneCode})</p><p className="sm:col-span-2">Lời thiệp: {order.cardMessage || "Không có"}</p><p className="sm:col-span-2">Ghi chú cửa hàng: {order.shopNote || "Không có"}</p></div><h2 className="text-xl font-semibold">Sản phẩm</h2><ul className="divide-y">{order.lines.map(line => <li key={line.productId} className="flex justify-between gap-4 py-3">{line.name} × {line.quantity} · {money.format(line.unitPrice)}<strong>{money.format(line.lineTotal)}</strong></li>)}</ul><p className="text-right">Tiền hàng {money.format(order.subtotal)} · Phí giao {money.format(order.shippingFee)}<br /><strong>Tổng COD {money.format(order.total)}</strong></p><h2 className="text-xl font-semibold">Lịch sử trạng thái</h2><ol className="space-y-3">{order.history.map((event,index) => <li key={`${event.createdAt}-${index}`} className="border-l-2 border-[#a25360] pl-4"><strong>{labels[event.status] ?? event.status}</strong><span className="ml-2 text-sm">{date(event.createdAt)} · {event.actor.fullName} ({event.actor.role})</span>{event.reason && <p className="text-sm">Lý do: {event.reason}</p>}{event.internalNote && <p className="text-sm">Ghi chú nội bộ: {event.internalNote}</p>}{event.restocked !== null && <p className="text-sm">Hoàn tồn: {event.restocked ? "Có" : "Không"}</p>}</li>)}</ol></div>}
+    {!loading && !error && order && <div className="mt-6 space-y-5 rounded-2xl bg-white p-5 shadow-sm sm:p-7"><div className="grid gap-3 sm:grid-cols-2"><p>Mã đơn: <strong>{order.code}</strong></p><p>Trạng thái: <strong>{labels[order.status] ?? order.status}</strong></p><p>Ngày đặt: {date(order.createdAt)}</p><p>Ngày giao: {date(order.deliveryDate)}</p><p>Người đặt: {order.buyerName} · {order.buyerPhone}</p><p>Người nhận: {order.recipientName} · {order.recipientPhone}</p><p className="sm:col-span-2">Địa chỉ: {order.address} ({order.zoneCode})</p><p className="sm:col-span-2">Lời thiệp: {order.cardMessage || "Không có"}</p><p className="sm:col-span-2">Ghi chú cửa hàng: {order.shopNote || "Không có"}</p></div><h2 className="text-xl font-semibold">Sản phẩm</h2><ul className="divide-y">{order.lines.map(line => <li key={line.productId} className="flex justify-between gap-4 py-3">{line.name} × {line.quantity} · {money.format(line.unitPrice)}<strong>{money.format(line.lineTotal)}</strong></li>)}</ul><p className="text-right">Tiền hàng {money.format(order.subtotal)} · Phí giao {money.format(order.shippingFee)}<br /><strong>Tổng COD {money.format(order.total)}</strong></p>
+      {(order.status === "PENDING" || order.status === "PROCESSING") && <section aria-label="Cập nhật trạng thái đơn" className="space-y-3 rounded-xl border border-[#d8ddd8] p-4"><label className="block text-sm">Ghi chú nội bộ (không bắt buộc)<textarea className="mt-1 w-full rounded-lg border p-2" rows={2} maxLength={500} value={internalNote} onChange={event => setInternalNote(event.target.value)} /></label>{transitionError && <p role="alert" className="text-sm text-[#a25360]">{transitionError}</p>}<button disabled={transitioning} onClick={() => void transitionTo(order.status === "PENDING" ? "PROCESSING" : "SHIPPING")} className="rounded-lg bg-[#253d31] px-4 py-2 text-white disabled:opacity-50">{transitioning ? "Đang cập nhật…" : order.status === "PENDING" ? "Xác nhận và xử lý" : "Chuyển sang đang giao"}</button></section>}
+      <h2 className="text-xl font-semibold">Lịch sử trạng thái</h2><ol className="space-y-3">{order.history.map((event,index) => <li key={`${event.createdAt}-${index}`} className="border-l-2 border-[#a25360] pl-4"><strong>{labels[event.status] ?? event.status}</strong><span className="ml-2 text-sm">{date(event.createdAt)} · {event.actor.fullName} ({event.actor.role})</span>{event.reason && <p className="text-sm">Lý do: {event.reason}</p>}{event.internalNote && <p className="text-sm">Ghi chú nội bộ: {event.internalNote}</p>}{event.restocked !== null && <p className="text-sm">Hoàn tồn: {event.restocked ? "Có" : "Không"}</p>}</li>)}</ol></div>}
   </section>;
 }
