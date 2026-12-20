@@ -43,6 +43,7 @@ export function AdminOrders({ orderId, csrfToken }: { orderId?: number; csrfToke
   async function transitionTo(status: "PROCESSING" | "SHIPPING" | "CANCELLED" | "COMPLETED" | "DELIVERY_FAILED" | "CLOSED_FAILED", restock?: boolean) {
     if (!order) return;
     const expectedStatus = status === "COMPLETED" || status === "DELIVERY_FAILED" ? order.status === "SHIPPING" ? "SHIPPING" : null
+      : status === "CLOSED_FAILED" && order.status === "DELIVERY_FAILED" ? "DELIVERY_FAILED"
       : status === "SHIPPING" && order.status === "DELIVERY_FAILED" ? "DELIVERY_FAILED"
       : isEditableOrderStatus(order.status) ? order.status : null;
     if (!expectedStatus) return;
