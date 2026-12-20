@@ -17,6 +17,37 @@ docker compose up --build
 - Sửa mã trong `frontend/src` hoặc `backend/src` để tự tải lại. Khi đổi dependency hoặc migration, chạy lại với `--build`.
 - Dừng bằng `docker compose down`. Lệnh này giữ volume `postgres_data` và `product_images`. Giữ nguyên tên dự án và cấu hình DB để dùng lại dữ liệu.
 
+### Dữ liệu demo và Adminer
+
+Bootstrap lúc backend khởi động chỉ áp dụng migration, bổ sung ba vùng giao và tạo admin từ `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Nó không tạo dữ liệu demo. Trên database phát triển mới, nạp riêng dữ liệu cửa hàng bằng:
+
+```sh
+docker compose exec backend npm run seed:demo
+```
+
+Seed tạo 5 khách, 5 danh mục, 20 mẫu cùng ảnh WebP, 10 đơn có lịch sử hợp lệ và 3 vùng (cộng admin do bootstrap tạo). Có mẫu ẩn, mẫu hết hàng và đơn ở các trạng thái trong luồng. Chạy lặp lại giữ nguyên đơn, lịch sử và tồn kho. Khách demo dùng mật khẩu `DEMO_CUSTOMER_PASSWORD` trong `.env` (mặc định `HoaDemo!2026`). Tài khoản admin dùng thông tin `.env`. Chỉ chạy seed demo trong database phát triển cô lập.
+
+Kiểm thử seed cần `TEST_DATABASE_URL` trỏ tới một PostgreSQL thử nghiệm đã migrate, cùng `ADMIN_EMAIL` và `ADMIN_PASSWORD` dùng riêng cho DB đó. Từ thư mục `backend`, chạy `npm test -- tests/demo-seed.test.ts`. Nếu thiếu `TEST_DATABASE_URL`, Vitest bỏ qua ca này; đó không phải kết quả T20 đạt.
+
+Adminer là tùy chọn và chỉ lắng nghe trên máy cục bộ:
+
+```sh
+docker compose --profile tools up -d adminer
+```
+
+Mở [Adminer](http://localhost:8080), chọn PostgreSQL, máy chủ `postgres`, database/user/password từ `.env`. Tắt Adminer bằng `docker compose --profile tools stop adminer`.
+
+PostgreSQL và ảnh upload/demo dùng volume riêng `postgres_data` và `product_images`. Để kiểm tra độ bền dữ liệu sau khi tải ảnh qua giao diện quản trị và seed demo, ghi lại số hàng / một `imageKey`, rồi chạy:
+
+```sh
+docker compose up -d --force-recreate postgres backend
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) FROM products;"'
+docker compose exec backend test -s /app/images/00000000-0000-4000-8000-000000000001.webp
+docker compose exec backend test -s /app/images/REPLACE_WITH_UPLOADED_IMAGE_KEY.webp
+```
+
+Trước khi chạy lại, ghi số mẫu, phí vùng trong Adminer và `imageKey` của ảnh vừa tải lên. Thay `REPLACE_WITH_UPLOADED_IMAGE_KEY.webp` bằng đúng khóa đó. Sau khi container sẵn sàng, so sánh số mẫu và phí, kiểm tra cả hai lệnh ảnh, rồi đăng nhập admin bằng mật khẩu hiện có. `docker compose down` giữ dữ liệu. Chỉ `docker compose down -v` mới xóa cả hai volume.
+
 Mở `/admin/login` để đăng nhập quản trị. Cửa quản trị cấp cookie CSRF riêng `NH_ADMIN_CSRF` ở `/api/v1/admin/auth`; API vẫn yêu cầu `X-CSRF-Token` và `Origin` cùng nguồn. Phiên admin hết hạn tuyệt đối sau 8 giờ. Khu vực `/admin` kiểm tra role ở API trước khi hiện shell. Có thể chạy `docker compose exec backend npm run seed:admin` để lặp lại bootstrap sau khi cập nhật cấu hình; mật khẩu tài khoản đang tồn tại không bị thay.
 
 ## Kiểm tra vùng giao NH-02
