@@ -4,6 +4,7 @@ import { AdminShell } from "../layouts/AdminShell";
 import { AdminCategories } from "./AdminCategories";
 import { AdminProducts } from "./AdminProducts";
 import { AdminOrders } from "./AdminOrders";
+import { AdminCustomers } from "./AdminCustomers";
 import { AdminShipping } from "./AdminShipping";
 
 function AdminLogin() {
@@ -117,7 +118,7 @@ function AdminDashboard() {
   </>;
 }
 
-export function AdminPage({ loginPage, categoriesPage = false, productsPage = false, productCreatePage = false, productEditId, ordersPage = false, orderId, shippingPage = false }: { loginPage: boolean; categoriesPage?: boolean; productsPage?: boolean; productCreatePage?: boolean; productEditId?: number; ordersPage?: boolean; orderId?: number; shippingPage?: boolean }) {
+export function AdminPage({ loginPage, categoriesPage = false, productsPage = false, productCreatePage = false, productEditId, ordersPage = false, orderId, customersPage = false, customerId, shippingPage = false }: { loginPage: boolean; categoriesPage?: boolean; productsPage?: boolean; productCreatePage?: boolean; productEditId?: number; ordersPage?: boolean; orderId?: number; customersPage?: boolean; customerId?: number; shippingPage?: boolean }) {
   const [auth, setAuth] = useState<AdminAuthState | null>(null);
   const [loading, setLoading] = useState(!loginPage);
   useEffect(() => {
@@ -134,6 +135,6 @@ export function AdminPage({ loginPage, categoriesPage = false, productsPage = fa
   if (loginPage) return <AdminLogin />;
   if (loading || !auth?.user) return <main className="grid min-h-svh place-items-center bg-[#f8f5ef] text-sm text-[#55665d]">Đang xác minh quyền quản trị…</main>;
   return <AdminShell user={auth.user} csrfToken={auth.csrfToken}>
-    {categoriesPage ? <AdminCategories auth={auth} /> : shippingPage ? <AdminShipping auth={auth} /> : ordersPage || orderId ? <AdminOrders orderId={orderId} csrfToken={auth.csrfToken} /> : productsPage || productCreatePage || productEditId ? <AdminProducts auth={auth} createPage={productCreatePage} editPage={productEditId !== undefined} productId={productEditId} /> : <AdminDashboard />}
+    {categoriesPage ? <AdminCategories auth={auth} /> : customersPage || customerId ? <AdminCustomers customerId={customerId} /> : shippingPage ? <AdminShipping auth={auth} /> : ordersPage || orderId ? <AdminOrders orderId={orderId} csrfToken={auth.csrfToken} /> : productsPage || productCreatePage || productEditId ? <AdminProducts auth={auth} createPage={productCreatePage} editPage={productEditId !== undefined} productId={productEditId} /> : <AdminDashboard />}
   </AdminShell>;
 }
