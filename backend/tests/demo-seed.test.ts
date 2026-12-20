@@ -10,22 +10,22 @@ const describeWithDatabase = process.env.TEST_DATABASE_URL ? describe : describe
 const db = process.env.TEST_DATABASE_URL ? new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL }) : undefined;
 const imageDirectory = process.env.DEMO_SEED_TEST_IMAGE_DIR || join(tmpdir(), `nh-demo-seed-${randomUUID()}`);
 
+async function clearDemoData() {
+  await db!.orderStatusHistory.deleteMany({ where: { order: { idempotencyKey: { startsWith: "nh-demo-" } } } });
+  await db!.order.deleteMany({ where: { idempotencyKey: { startsWith: "nh-demo-" } } });
+  await db!.product.deleteMany({ where: { name: { startsWith: "NH Demo · " } } });
+  await db!.category.deleteMany({ where: { name: { startsWith: "NH Demo · " } } });
+  await db!.user.deleteMany({ where: { email: { endsWith: "@demo.nh.test" } } });
+}
+
 describeWithDatabase("seed demo", () => {
   beforeAll(async () => {
     await mkdir(imageDirectory, { recursive: true });
-    await db!.orderStatusHistory.deleteMany({ where: { order: { idempotencyKey: { startsWith: "nh-demo-" } } } });
-    await db!.order.deleteMany({ where: { idempotencyKey: { startsWith: "nh-demo-" } } });
-    await db!.product.deleteMany({ where: { name: { startsWith: "NH Demo · " } } });
-    await db!.category.deleteMany({ where: { name: { startsWith: "NH Demo · " } } });
-    await db!.user.deleteMany({ where: { email: { endsWith: "@demo.nh.test" } } });
+    await clearDemoData();
   });
 
   afterAll(async () => {
-    await db!.orderStatusHistory.deleteMany({ where: { order: { idempotencyKey: { startsWith: "nh-demo-" } } } });
-    await db!.order.deleteMany({ where: { idempotencyKey: { startsWith: "nh-demo-" } } });
-    await db!.product.deleteMany({ where: { name: { startsWith: "NH Demo · " } } });
-    await db!.category.deleteMany({ where: { name: { startsWith: "NH Demo · " } } });
-    await db!.user.deleteMany({ where: { email: { endsWith: "@demo.nh.test" } } });
+    await clearDemoData();
     await db!.$disconnect();
     await rm(imageDirectory, { recursive: true, force: true });
   });
