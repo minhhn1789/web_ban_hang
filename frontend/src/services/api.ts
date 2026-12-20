@@ -182,6 +182,14 @@ export async function getCustomerOrders(page = 1): Promise<CustomerOrderPage> {
 
 export type AdminAuthState = { user: AuthUser | null; csrfToken: string };
 export type AdminShippingZone = { id: number; code: "FL" | "LC" | "TL"; fee: number };
+export type AdminDashboardOrder = { id: number; code: string; status: string; createdAt: string; recipientName: string; total: number; href: string };
+export type AdminDashboard = { revenue: number; pendingOrders: number; productCount: number; outOfStockCount: number; recentOrders: AdminDashboardOrder[] };
+export async function getAdminDashboard(): Promise<AdminDashboard> {
+  const response = await fetch("/api/v1/admin/dashboard", { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response) as { data: AdminDashboard };
+  return body.data;
+}
+
 export async function getAdminShippingZones(): Promise<AdminShippingZone[]> {
   const response = await fetch("/api/v1/admin/shipping-zones", { credentials: "same-origin", cache: "no-store" });
   const body = await readJson(response) as { data: AdminShippingZone[] };
