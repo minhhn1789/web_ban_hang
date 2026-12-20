@@ -2,6 +2,7 @@ import express from "express";
 import { z } from "zod";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { requireAdmin } from "./auth/admin-middleware.js";
+import { validateCsrf } from "./auth/csrf.js";
 import { orderCodeForId } from "./order-format.js";
 import { transitionOrderStatus } from "./order-status-service.js";
 
@@ -16,7 +17,7 @@ const querySchema = z.strictObject({
 const error = (code: string, message: string) => ({ success: false, error: { code, message } });
 const summarySchema = z.strictObject({ id: z.number().int(), code: z.string(), status: z.string(), createdAt: z.string().datetime(), deliveryDate: z.string(), buyerName: z.string(), buyerPhone: z.string(), recipientName: z.string(), recipientPhone: z.string(), total: z.number().int() });
 const detailSchema = summarySchema.extend({ address: z.string(), zoneCode: z.string(), cardMessage: z.string().nullable(), shopNote: z.string().nullable(), paymentMethod: z.string(), subtotal: z.number().int(), shippingFee: z.number().int(), lines: z.array(z.strictObject({ productId: z.number().int(), code: z.string(), name: z.string(), quantity: z.number().int(), unitPrice: z.number().int(), lineTotal: z.number().int() })), history: z.array(z.strictObject({ status: z.string(), fromStatus: z.string().nullable(), createdAt: z.string().datetime(), actor: z.strictObject({ id: z.number().int(), fullName: z.string(), role: z.string() }), reason: z.string().nullable(), internalNote: z.string().nullable(), restocked: z.boolean().nullable() })) });
-const statusTransitionSchema = z.strictObject({ expectedStatus: z.enum(["PENDING", "PROCESSING"]), status: z.enum(["PROCESSING", "SHIPPING"]), internalNote: z.string().trim().max(500).optional() });
+const statusTransitionSchema = z.strictObject({ expectedStatus: z.enum(["PENDING", "PROCESSING"]), status: z.enum(["PROCESSING", "SHIPPING", "CANCELLED"]), reason: z.string().trim().max(500).optional(), internalNote: z.string().trim().max(500).optional() });
 const orderDetailInclude = { items: { orderBy: { id: "asc" } }, history: { include: { actor: { select: { id: true, fullName: true, role: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } satisfies Prisma.OrderInclude;
 type AdminOrderDetail = Prisma.OrderGetPayload<{ include: typeof orderDetailInclude }>;
 function formatSummary(order: { id: number; status: string; createdAt: Date; deliveryDate: Date; buyerName: string; buyerPhone: string; recipientName: string; recipientPhone: string; total: number }) {
@@ -68,10 +69,13 @@ export function createAdminOrdersRouter(db: PrismaClient) {
     } catch { res.status(503).json(error("DATABASE_UNAVAILABLE", "Không thể tải chi tiết đơn hàng lúc này.")); }
   });
   router.patch("/api/v1/admin/orders/:id/status", async (req, res) => {
+    if (!validateCsrf(req, res, true)) return;
     const id = z.coerce.number().int().positive().safeParse(req.params.id);
     if (!id.success) { res.status(404).json(error("NOT_FOUND", "Không tìm thấy đơn hàng.")); return; }
     const body = statusTransitionSchema.safeParse(req.body);
     if (!body.success) { res.status(422).json(error("VALIDATION_ERROR", "Thông tin chuyển trạng thái không hợp lệ.")); return; }
+    if (body.data.status === "CANCELLED" && !body.data.reason) { res.status(422).json(error("VALIDATION_ERROR", "Admin phải nhập lý do hủy.")); return; }
+    if (body.data.status === "CANCELLED" && !body.data.reason) { res.status(422).json(error("VALIDATION_ERROR", "Admin phải nhập lý do hủy.")); return; }
     try {
       const result = await transitionOrderStatus(db, { orderId: id.data, actorId: res.locals.adminSession.user.id, ...body.data });
       if (!result.ok) {
@@ -101,7 +105,7 @@ export function adminOrdersOpenApiPaths() {
       200: { description: "Chi tiết đơn", content: { "application/json": { schema: z.toJSONSchema(detailSuccess), example: { success: true, data: { id: 1, code: "DH000001", status: "PENDING", createdAt: "2026-12-20T03:00:00.000Z", deliveryDate: "2026-12-22", buyerName: "Nguyễn An", buyerPhone: "0900000000", recipientName: "Trần Bình", recipientPhone: "0911111111", total: 490000, address: "123 Đường Hoa", zoneCode: "LC", cardMessage: "Chúc mừng", shopNote: "Gói cẩn thận", paymentMethod: "COD", subtotal: 490000, shippingFee: 0, lines: [{ productId: 1, code: "SP000001", name: "Bó hồng", quantity: 1, unitPrice: 490000, lineTotal: 490000 }], history: [{ status: "PENDING", fromStatus: null, createdAt: "2026-12-20T03:00:00.000Z", actor: { id: 1, fullName: "Admin Hoa", role: "ADMIN" }, reason: null, internalNote: null, restocked: null }] } } } } },
       401: errorResponse("Chưa đăng nhập", "UNAUTHENTICATED", "Vui lòng đăng nhập quản trị."), 403: errorResponse("Không đủ quyền", "FORBIDDEN", "Bạn không có quyền quản trị."), 404: errorResponse("Không tìm thấy đơn hàng", "NOT_FOUND", "Không tìm thấy đơn hàng."), 503: errorResponse("Cơ sở dữ liệu không khả dụng", "DATABASE_UNAVAILABLE", "Không thể tải chi tiết đơn hàng lúc này."),
     } } },
-    "/api/v1/admin/orders/{id}/status": { patch: { summary: "Chuyển đơn từ PENDING đến PROCESSING hoặc từ PROCESSING đến SHIPPING", parameters: [...authParams, { in: "path", name: "id", required: true, schema: { type: "integer", minimum: 1 } }, { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(statusTransitionSchema), example: { expectedStatus: "PENDING", status: "PROCESSING", internalNote: "Đã xác nhận thông tin đặt hoa." } } } }, responses: {
+    "/api/v1/admin/orders/{id}/status": { patch: { summary: "Chuyển trạng thái hoặc hủy đơn", description: "Admin bắt buộc nhập reason khi status=CANCELLED. Cập nhật yêu cầu cookie phiên, cookie CSRF, X-CSRF-Token và Origin cùng nguồn.", parameters: [...authParams, { in: "cookie", name: "NH_ADMIN_CSRF", required: true, schema: { type: "string" } }, { in: "path", name: "id", required: true, schema: { type: "integer", minimum: 1 } }, { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } }, { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } }], requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(statusTransitionSchema), example: { expectedStatus: "PENDING", status: "CANCELLED", reason: "Khách yêu cầu hủy đơn.", internalNote: "Đã gọi xác nhận." } } } }, responses: {
       200: { description: "Đơn đã chuyển trạng thái", content: { "application/json": { schema: z.toJSONSchema(z.strictObject({ success: z.literal(true), data: detailSchema })), example: { success: true, data: { id: 1, code: "DH000001", status: "PROCESSING", createdAt: "2026-12-20T03:00:00.000Z", deliveryDate: "2026-12-22", buyerName: "Nguyễn An", buyerPhone: "0900000000", recipientName: "Trần Bình", recipientPhone: "0911111111", total: 490000, address: "123 Đường Hoa", zoneCode: "LC", cardMessage: "Chúc mừng", shopNote: "Gói cẩn thận", paymentMethod: "COD", subtotal: 490000, shippingFee: 0, lines: [{ productId: 1, code: "SP000001", name: "Bó hồng", quantity: 1, unitPrice: 490000, lineTotal: 490000 }], history: [{ status: "PENDING", fromStatus: null, createdAt: "2026-12-20T02:55:00.000Z", actor: { id: 3, fullName: "Nguyễn An", role: "CUSTOMER" }, reason: null, internalNote: null, restocked: null }, { status: "PROCESSING", fromStatus: "PENDING", createdAt: "2026-12-20T03:00:00.000Z", actor: { id: 1, fullName: "Admin Hoa", role: "ADMIN" }, reason: null, internalNote: "Đã xác nhận thông tin đơn.", restocked: null }] } } } } },
       401: { description: "Chưa đăng nhập", content: { "application/json": { schema: z.toJSONSchema(errorSchema), example: error("UNAUTHENTICATED", "Vui lòng đăng nhập quản trị.") } } },
       403: { description: "Không đủ quyền", content: { "application/json": { schema: z.toJSONSchema(errorSchema), example: error("FORBIDDEN", "Bạn không có quyền quản trị.") } } },

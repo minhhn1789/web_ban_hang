@@ -92,7 +92,7 @@ describeWithDatabase("auth quản trị NH-05", () => {
     const { client, token } = await csrfClient();
     const loggedIn = await submit(client, token, admin.email).expect(200);
     const csrfCookie = cookies(loggedIn).find((value) => value.startsWith("NH_ADMIN_CSRF="));
-    expect(csrfCookie).toContain("Path=/api/v1/admin/auth");
+    expect(csrfCookie).toContain("Path=/api/v1/admin");
     const loggedOut = await client.post("/api/v1/admin/auth/logout").set("Origin", "http://localhost:5173")
       .set("X-CSRF-Token", loggedIn.body.data.csrfToken).expect(200);
     expect(cookies(loggedOut).join("; ")).toMatch(/NH_SESSION=.*Max-Age=0/);

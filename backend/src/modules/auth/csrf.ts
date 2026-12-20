@@ -42,7 +42,7 @@ export function setCsrfCookie(request: Request, response: Response, token: strin
 }
 
 export function setAdminCsrfCookie(request: Request, response: Response, token: string) {
-  setCookie(request, response, token, adminCookieName, "/api/v1/admin/auth");
+  setCookie(request, response, token, adminCookieName, "/api/v1/admin");
 }
 
 export function validateCsrf(request: Request, response: Response, admin = false) {

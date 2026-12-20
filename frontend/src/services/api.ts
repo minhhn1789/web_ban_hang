@@ -166,6 +166,12 @@ export async function getOrder(id: number): Promise<CreatedOrder> {
   return body.data;
 }
 
+export async function cancelCustomerOrder(id: number, reason: string | undefined, csrfToken: string): Promise<CreatedOrder> {
+  const response = await fetch(`/api/v1/orders/${id}/cancel`, { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify(reason ? { reason } : {}) });
+  const body = await readJson(response) as { data: CreatedOrder };
+  return body.data;
+}
+
 export type CustomerOrderSummary = Pick<CreatedOrder, "id" | "code" | "status" | "createdAt" | "deliveryDate" | "total">;
 export type CustomerOrderPage = { items: CustomerOrderSummary[]; page: number; pageSize: number; total: number; totalPages: number };
 export async function getCustomerOrders(page = 1): Promise<CustomerOrderPage> {
@@ -190,7 +196,7 @@ export async function getAdminOrder(id: number): Promise<AdminOrder> {
   const body = await readJson(response) as { data: AdminOrder };
   return body.data;
 }
-export async function patchAdminOrderStatus(id: number, input: { expectedStatus: "PENDING" | "PROCESSING"; status: "PROCESSING" | "SHIPPING"; internalNote?: string }, csrfToken: string): Promise<AdminOrder> {
+export async function patchAdminOrderStatus(id: number, input: { expectedStatus: "PENDING" | "PROCESSING"; status: "PROCESSING" | "SHIPPING" | "CANCELLED"; reason?: string; internalNote?: string }, csrfToken: string): Promise<AdminOrder> {
   const response = await fetch(`/api/v1/admin/orders/${id}/status`, { method: "PATCH", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify(input) });
   const body = await readJson(response) as { data: AdminOrder };
   return body.data;
