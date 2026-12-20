@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import argon2 from "argon2";
+import express from "express";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
@@ -43,6 +44,24 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     const login = await client.post("/api/v1/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).send({ email, password }).expect(200);
     return { client, csrf: login.body.data.csrfToken as string };
   }
+  function appThatDropsFirstCreateResponse() {
+    let drop = true;
+    const wrapper = express();
+    wrapper.use((req, res, next) => {
+      const originalJson = res.json.bind(res);
+      res.json = ((body: unknown) => {
+        if (drop && req.method === "POST" && req.path === "/api/v1/orders" && res.statusCode === 201) {
+          drop = false;
+          res.destroy();
+          return res;
+        }
+        return originalJson(body);
+      }) as typeof res.json;
+      next();
+    });
+    wrapper.use(app!);
+    return wrapper;
+  }
   async function fixtures(stock: number[]) {
     const category = await db!.category.create({ data: { name: `${prefix}${randomUUID()}` } });
     const products = await Promise.all(stock.map((count, i) => db!.product.create({ data: { categoryId: category.id, name: `${prefix}Hoa${i}`, description: "Hoa", imageKey: `${randomUUID()}.webp`, price: 490000, stock: count } })));
@@ -55,11 +74,18 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
   }
   const submit = (client: ReturnType<typeof request.agent>, csrf: string, key: string, payload: object) => client.post("/api/v1/orders").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).set("Idempotency-Key", key).send(payload);
 
-  test("mất phản hồi: retry cùng khóa và nội dung trả đơn cũ dù tồn đã hết", async () => {
-    const { products, zone } = await fixtures([1]); const { client, csrf } = await customer(); const payload = body(products, zone.id, zone.fee);
+  test("mất phản hồi sau commit: retry cùng khóa trả đơn cũ dù tồn đã hết", async () => {
+    const { products, zone } = await fixtures([1]);
+    const lostResponseClient = request.agent(appThatDropsFirstCreateResponse());
+    const email = `${prefix}${randomUUID()}@example.test`;
+    await db!.user.create({ data: { fullName: "Nguyễn An", email, phone: "0900000000", passwordHash: await argon2.hash(password), role: "CUSTOMER" } });
+    const csrf = (await lostResponseClient.get("/api/v1/auth/me").expect(200)).body.data.csrfToken as string;
+    const login = await lostResponseClient.post("/api/v1/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).send({ email, password }).expect(200);
+    const client = lostResponseClient;
+    const payload = body(products, zone.id, zone.fee);
     const key = randomUUID();
-    await submit(client, csrf, key, payload).expect(201);
-    const retry = await submit(client, csrf, key, payload).expect(200);
+    await expect(submit(client, login.body.data.csrfToken as string, key, payload)).rejects.toThrow();
+    const retry = await submit(client, login.body.data.csrfToken as string, key, payload).expect(200);
     expect(retry.body.data).toMatchObject({ code: expect.stringMatching(/^DH\d{6,}$/), total: 490000 + zone.fee, status: "PENDING", paymentMethod: "COD" });
     expect(retry.body.data.history).toHaveLength(1);
     expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(0);
@@ -113,25 +139,19 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
   test("giá hoa và phí giao đổi bù nhau vẫn cần giá mới và khóa mới", async () => {
     const { products, zone } = await fixtures([2]);
     const { client, csrf } = await customer();
-    const originalFee = zone.fee;
-    await db!.shippingZone.update({ where: { id: zone.id }, data: { fee: 30000 } });
     const originalPrice = products[0].price;
-    try {
-      const payload = body(products, zone.id, 30000);
-      const key = randomUUID();
-      await db!.product.update({ where: { id: products[0].id }, data: { price: originalPrice + 10000 } });
-      await db!.shippingZone.update({ where: { id: zone.id }, data: { fee: 20000 } });
+    const payload = body(products, zone.id, zone.fee);
+    payload.items[0].expectedUnitPrice = originalPrice - 10000;
+    payload.expectedShippingFee = zone.fee + 10000;
+    const key = randomUUID();
 
-      const changed = await submit(client, csrf, key, payload).expect(409);
-      expect(changed.body.error).toMatchObject({ code: "PRICE_CHANGED", current: { subtotal: 500000, shippingFee: 20000, total: 520000 } });
-      expect(changed.body.error.current.total).toBe(payload.expectedTotal);
-      expect(await db!.order.count({ where: { items: { some: { productId: products[0].id } } } })).toBe(0);
+    const changed = await submit(client, csrf, key, payload).expect(409);
+    expect(changed.body.error).toMatchObject({ code: "PRICE_CHANGED", current: { subtotal: originalPrice, shippingFee: zone.fee, total: originalPrice + zone.fee } });
+    expect(changed.body.error.current.total).toBe(payload.expectedTotal);
+    expect(await db!.order.count({ where: { items: { some: { productId: products[0].id } } } })).toBe(0);
 
-      const reconfirmed = { ...payload, items: [{ ...payload.items[0], expectedUnitPrice: originalPrice + 10000 }], expectedShippingFee: 20000 };
-      const created = await submit(client, csrf, randomUUID(), reconfirmed).expect(201);
-      expect(created.body.data).toMatchObject({ subtotal: 500000, shippingFee: 20000, total: 520000 });
-    } finally {
-      await db!.shippingZone.update({ where: { id: zone.id }, data: { fee: originalFee } });
-    }
+    const reconfirmed = { ...payload, items: [{ ...payload.items[0], expectedUnitPrice: originalPrice }], expectedShippingFee: zone.fee };
+    const created = await submit(client, csrf, randomUUID(), reconfirmed).expect(201);
+    expect(created.body.data).toMatchObject({ subtotal: originalPrice, shippingFee: zone.fee, total: originalPrice + zone.fee });
   });
 });

@@ -140,7 +140,7 @@ export function Checkout() {
   }
 
   async function placeOrder() {
-    if (!auth?.user || !preview || invalidDate || !zoneId || priceReconfirmation) return;
+    if (!auth?.user || !preview || (!pendingAttempt && (invalidDate || !zoneId)) || priceReconfirmation) return;
     setOrdering(true); setError(""); setSuccess("");
     try {
       const attempt = pendingAttempt ?? (() => {
@@ -173,8 +173,13 @@ export function Checkout() {
           setPriceReconfirmation({ previous: attempted, current, shippingFeeBefore: pendingAttempt?.input.expectedShippingFee ?? attempted.shippingFee });
           setSuccess(""); setError("");
         } else setError("Giá hoặc phí giao đã đổi. Vui lòng cập nhật tạm tính rồi xác nhận lại.");
-      } else if (cause instanceof RequestError && ["OUT_OF_STOCK", "PRODUCT_UNAVAILABLE", "VALIDATION_ERROR"].includes(cause.apiError.code)) {
+      } else if (cause instanceof RequestError && ["OUT_OF_STOCK", "PRODUCT_UNAVAILABLE", "VALIDATION_ERROR", "IDEMPOTENCY_CONFLICT"].includes(cause.apiError.code)) {
         clearPendingAttempt(auth.user.id); setPendingAttempt(null);
+        if (["OUT_OF_STOCK", "PRODUCT_UNAVAILABLE", "IDEMPOTENCY_CONFLICT"].includes(cause.apiError.code)) setPreview(null);
+        if (cause.apiError.code === "IDEMPOTENCY_CONFLICT") {
+          setError("Mã lần gửi này đã được dùng cho nội dung khác. Hãy kiểm tra đơn trước đó trong tài khoản trước khi đặt yêu cầu mới.");
+          return;
+        }
         setError(cause.apiError.message);
       } else {
         setError(cause instanceof RequestError ? `${cause.message} Mã đơn và nội dung lần gửi được giữ để thử lại an toàn.` : "Chưa rõ kết quả gửi đơn. Giỏ hàng và nội dung lần gửi được giữ lại để thử lại.");
@@ -240,7 +245,7 @@ export function Checkout() {
           {preview ? <>
             <ul className="mt-5 divide-y divide-[#253d31]/10">{preview.lines.map((line) => <li key={line.productId} className="flex justify-between gap-4 py-3 text-sm"><span>{line.name} × {line.quantity}<small className="block text-[#69786f]">{money.format(line.unitPrice)} / bó</small></span><strong>{money.format(line.lineTotal)}</strong></li>)}</ul>
             <dl className="mt-4 space-y-3 border-t border-[#253d31]/10 pt-4 text-sm"><div className="flex justify-between"><dt>Tiền hoa</dt><dd>{money.format(preview.subtotal)}</dd></div><div className="flex justify-between"><dt>Phí giao</dt><dd>{money.format(preview.shippingFee)}</dd></div><div className="flex justify-between border-t pt-3 text-base font-semibold"><dt>Tổng COD người nhận trả</dt><dd>{money.format(preview.total)}</dd></div></dl>
-            {!priceReconfirmation && <button type="button" onClick={() => void placeOrder()} disabled={ordering || previewing || invalidDate} className="mt-6 min-h-12 w-full rounded-full bg-[#a25360] px-6 text-sm font-medium text-white disabled:opacity-50">{ordering ? "Đang xác nhận đơn…" : pendingAttempt ? "Gửi lại lần đặt đơn trước" : "Đặt hàng · Thanh toán COD"}</button>}
+            {!priceReconfirmation && <button type="button" onClick={() => void placeOrder()} disabled={ordering || previewing || (!pendingAttempt && invalidDate)} className="mt-6 min-h-12 w-full rounded-full bg-[#a25360] px-6 text-sm font-medium text-white disabled:opacity-50">{ordering ? "Đang xác nhận đơn…" : pendingAttempt ? "Gửi lại lần đặt đơn trước" : "Đặt hàng · Thanh toán COD"}</button>}
           </> : <p className="mt-5 text-sm text-[#69786f]">Chọn vùng giao và cập nhật tạm tính để xem giá hiện tại.</p>}
           {previewing && <p role="status" className="mt-4 text-sm">Đang lấy giá và tồn mới nhất…</p>}
           {error && <p role="alert" className="mt-4 text-sm text-[#a25360]">{error}</p>}
