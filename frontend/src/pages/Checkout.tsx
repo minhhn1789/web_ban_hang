@@ -177,7 +177,7 @@ export function Checkout() {
         clearPendingAttempt(auth.user.id); setPendingAttempt(null);
         if (["OUT_OF_STOCK", "PRODUCT_UNAVAILABLE", "IDEMPOTENCY_CONFLICT"].includes(cause.apiError.code)) setPreview(null);
         if (cause.apiError.code === "IDEMPOTENCY_CONFLICT") {
-          setError("Mã lần gửi này đã được dùng cho nội dung khác. Hãy kiểm tra đơn trước đó trong tài khoản trước khi đặt yêu cầu mới.");
+          setError("Mã lần gửi này đã được dùng cho nội dung khác. Vui lòng liên hệ cửa hàng để kiểm tra kết quả trước khi bắt đầu yêu cầu mới.");
           return;
         }
         setError(cause.apiError.message);
