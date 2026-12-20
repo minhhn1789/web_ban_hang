@@ -4,7 +4,7 @@ const allowedTransitions: Partial<Record<OrderStatus, readonly OrderStatus[]>> =
   PENDING: ["PROCESSING", "CANCELLED"],
   PROCESSING: ["SHIPPING", "CANCELLED"],
   SHIPPING: ["COMPLETED", "DELIVERY_FAILED"],
-  DELIVERY_FAILED: ["SHIPPING"],
+  DELIVERY_FAILED: ["SHIPPING", "CLOSED_FAILED"],
 };
 
 export type TransitionOrderStatusInput = {
@@ -16,6 +16,7 @@ export type TransitionOrderStatusInput = {
   reason?: string;
   internalNote?: string;
   paidConfirmed?: boolean;
+  restock?: boolean;
 };
 
 export type TransitionOrderStatusResult =
@@ -33,6 +34,9 @@ export async function transitionOrderStatus(
     return { ok: false, kind: "INVALID_TRANSITION" };
   }
   if (input.status === "DELIVERY_FAILED" && !input.reason?.trim()) {
+    return { ok: false, kind: "INVALID_TRANSITION" };
+  }
+  if (input.status === "CLOSED_FAILED" && (!input.reason?.trim() || input.restock === undefined)) {
     return { ok: false, kind: "INVALID_TRANSITION" };
   }
 
@@ -57,7 +61,7 @@ export async function transitionOrderStatus(
       return { ok: false, kind: order ? "STALE_ORDER" : "NOT_FOUND" };
     }
 
-    if (input.status === "CANCELLED") {
+    if (input.status === "CANCELLED" || (input.status === "CLOSED_FAILED" && input.restock === true)) {
       const items = await tx.orderItem.findMany({ where: { orderId: input.orderId }, select: { productId: true, quantity: true } });
       for (const item of items) {
         await tx.product.update({
@@ -75,7 +79,7 @@ export async function transitionOrderStatus(
         toStatus: input.status,
         reason: input.reason || null,
         internalNote: input.internalNote || null,
-        restocked: input.status === "CANCELLED" ? true : null,
+        restocked: input.status === "CANCELLED" ? true : input.status === "CLOSED_FAILED" ? input.restock : null,
       },
     });
     return { ok: true };

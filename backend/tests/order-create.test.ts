@@ -238,6 +238,69 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     expect(await db!.orderStatusHistory.count({ where: { orderId: paid.id, toStatus: "COMPLETED" } })).toBe(1);
   });
 
+  test("đóng đơn giao thất bại yêu cầu lý do và lựa chọn hoàn tồn rõ ràng", async () => {
+    const { products, zone } = await fixtures([5, 4]); const owner = await customer(); const staff = await admin();
+    const endpoint = (id: number) => `/api/v1/admin/orders/${id}/status`;
+    const headers = { Origin: "http://localhost:5173", "X-CSRF-Token": staff.csrf };
+    async function failedOrder(productIndexes: number[], quantities: number[]) {
+      const orderProducts = productIndexes.map(index => products[index]);
+      const created = await submit(owner.client, owner.csrf, randomUUID(), body(orderProducts, zone.id, zone.fee, quantities)).expect(201);
+      await staff.client.patch(endpoint(created.body.data.id)).set(headers).send({ expectedStatus: "PENDING", status: "PROCESSING" }).expect(200);
+      await staff.client.patch(endpoint(created.body.data.id)).set(headers).send({ expectedStatus: "PROCESSING", status: "SHIPPING" }).expect(200);
+      await staff.client.patch(endpoint(created.body.data.id)).set(headers).send({ expectedStatus: "SHIPPING", status: "DELIVERY_FAILED", reason: "Không liên lạc được." }).expect(200);
+      return created.body.data.id as number;
+    }
+    const restockedId = await failedOrder([0, 1], [2, 1]);
+    const keptId = await failedOrder([1], [2]);
+    const revenueBefore = (await staff.client.get("/api/v1/admin/dashboard").expect(200)).body.data.revenue;
+    const beforeRestock = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    const beforeKept = await db!.product.findUniqueOrThrow({ where: { id: products[1].id } });
+    const initialRestockedOrder = await db!.order.findUniqueOrThrow({ where: { id: restockedId } });
+    const initialKeptOrder = await db!.order.findUniqueOrThrow({ where: { id: keptId } });
+
+    await staff.client.patch(endpoint(restockedId)).set(headers).send({ expectedStatus: "DELIVERY_FAILED", status: "CLOSED_FAILED", restock: true }).expect(422);
+    await staff.client.patch(endpoint(restockedId)).set(headers).send({ expectedStatus: "DELIVERY_FAILED", status: "CLOSED_FAILED", reason: "Ngừng giao." }).expect(422);
+    const restocked = await staff.client.patch(endpoint(restockedId)).set(headers).send({ expectedStatus: "DELIVERY_FAILED", status: "CLOSED_FAILED", reason: "Ngừng giao.", restock: true }).expect(200);
+    const kept = await staff.client.patch(endpoint(keptId)).set(headers).send({ expectedStatus: "DELIVERY_FAILED", status: "CLOSED_FAILED", reason: "Khách không nhận.", restock: false }).expect(200);
+
+    expect(restocked.body.data).toMatchObject({ status: "CLOSED_FAILED", paidAt: null, history: expect.arrayContaining([expect.objectContaining({ status: "CLOSED_FAILED", reason: "Ngừng giao.", restocked: true })]) });
+    expect(kept.body.data).toMatchObject({ status: "CLOSED_FAILED", paidAt: null, history: expect.arrayContaining([expect.objectContaining({ status: "CLOSED_FAILED", restocked: false })]) });
+    const afterRestock = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    const afterKept = await db!.product.findUniqueOrThrow({ where: { id: products[1].id } });
+    expect(afterRestock.stock).toBe(beforeRestock.stock + 2);
+    expect(afterRestock.version).toBe(beforeRestock.version + 1);
+    expect(afterKept.stock).toBe(beforeKept.stock + 1);
+    expect(afterKept.version).toBe(beforeKept.version + 1);
+    const [closedRestockedOrder, closedKeptOrder] = await Promise.all([
+      db!.order.findUniqueOrThrow({ where: { id: restockedId } }), db!.order.findUniqueOrThrow({ where: { id: keptId } }),
+    ]);
+    expect(closedRestockedOrder).toMatchObject({ status: "CLOSED_FAILED", paidAt: initialRestockedOrder.paidAt, subtotal: initialRestockedOrder.subtotal });
+    expect(closedKeptOrder).toMatchObject({ status: "CLOSED_FAILED", paidAt: initialKeptOrder.paidAt, subtotal: initialKeptOrder.subtotal });
+    expect((await staff.client.get("/api/v1/admin/dashboard").expect(200)).body.data.revenue).toBe(revenueBefore);
+  });
+
+  test("đóng giao thất bại đồng thời chỉ ghi nhận và hoàn tồn một lần", async () => {
+    const { products, zone } = await fixtures([4]); const owner = await customer(); const staff = await admin();
+    const created = await submit(owner.client, owner.csrf, randomUUID(), body(products, zone.id, zone.fee, [2])).expect(201);
+    const endpoint = `/api/v1/admin/orders/${created.body.data.id}/status`;
+    const headers = { Origin: "http://localhost:5173", "X-CSRF-Token": staff.csrf };
+    await staff.client.patch(endpoint).set(headers).send({ expectedStatus: "PENDING", status: "PROCESSING" }).expect(200);
+    await staff.client.patch(endpoint).set(headers).send({ expectedStatus: "PROCESSING", status: "SHIPPING" }).expect(200);
+    await staff.client.patch(endpoint).set(headers).send({ expectedStatus: "SHIPPING", status: "DELIVERY_FAILED", reason: "Không liên lạc được." }).expect(200);
+    const before = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    const closes = await Promise.all([
+      staff.client.patch(endpoint).set(headers).send({ expectedStatus: "DELIVERY_FAILED", status: "CLOSED_FAILED", reason: "Ngừng giao.", restock: true }),
+      staff.client.patch(endpoint).set(headers).send({ expectedStatus: "DELIVERY_FAILED", status: "CLOSED_FAILED", reason: "Ngừng giao.", restock: true }),
+    ]);
+    expect(closes.map(response => response.status).sort()).toEqual([200, 409]);
+    const after = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    expect(after.stock).toBe(before.stock + 2);
+    expect(after.version).toBe(before.version + 1);
+    expect(await db!.orderStatusHistory.count({ where: { orderId: created.body.data.id, toStatus: "CLOSED_FAILED" } })).toBe(1);
+    await staff.client.patch(endpoint).set(headers).send({ expectedStatus: "DELIVERY_FAILED", status: "CLOSED_FAILED", reason: "Gửi lại.", restock: true }).expect(409);
+    expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(after.stock);
+  });
+
   test("từ chối cùng sản phẩm có giá preview không nhất quán", async () => {
     const { products, zone } = await fixtures([4]); const { client, csrf } = await customer();
     const payload = body(products, zone.id, zone.fee);

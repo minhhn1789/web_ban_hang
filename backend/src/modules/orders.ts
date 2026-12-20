@@ -34,7 +34,7 @@ const orderResult = z.strictObject({
 });
 const orderSuccess = z.strictObject({ success: z.literal(true), data: orderResult });
 const cancellationBody = z.strictObject({ reason: z.string().trim().max(500).optional() });
-const customerOrdersQuery = z.strictObject({ page: z.string().optional().default("1").regex(/^[1-9]\d*$/, "Trang đơn hàng không hợp lệ.").transform(Number).pipe(z.number().int().positive("Trang đơn hàng không hợp lệ.").refine(Number.isSafeInteger, "Trang đơn hàng không hợp lệ.")) });
+const customerOrdersQuery = z.strictObject({ page: z.string().regex(/^[1-9]\d*$/, "Trang đơn hàng không hợp lệ.").optional().default("1").transform(Number).pipe(z.number().int().positive("Trang đơn hàng không hợp lệ.").refine(Number.isSafeInteger, "Trang đơn hàng không hợp lệ.")) });
 const orderExample = {
   success: true,
   data: {
