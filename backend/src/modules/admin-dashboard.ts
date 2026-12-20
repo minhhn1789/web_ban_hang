@@ -63,7 +63,6 @@ export function createAdminDashboardRouter(db: PrismaClient) {
 }
 
 export function adminDashboardOpenApiPaths() {
-  const error = { success: false, error: { code: "DATABASE_UNAVAILABLE", message: "Không thể tải tổng quan cửa hàng lúc này." } };
   return {
     "/api/v1/admin/dashboard": {
       get: {
@@ -74,7 +73,7 @@ export function adminDashboardOpenApiPaths() {
           200: { description: "Số liệu tổng quan và tối đa năm đơn gần nhất", content: { "application/json": { schema: z.toJSONSchema(dashboardResponse), example: { success: true, data: { revenue: 980000, pendingOrders: 1, productCount: 20, outOfStockCount: 2, recentOrders: [{ id: 42, code: orderCodeForId(42), status: "PENDING", createdAt: "2026-12-20T09:00:00.000Z", recipientName: "Nguyễn An", total: 1010000, href: "/admin/orders/42" }] } } } } },
           401: { description: "Cần đăng nhập quản trị", content: { "application/json": { schema: z.toJSONSchema(errorResponse), example: { success: false, error: { code: "UNAUTHENTICATED", message: "Vui lòng đăng nhập quản trị để tiếp tục." } } } } },
           403: { description: "Không đủ quyền", content: { "application/json": { schema: z.toJSONSchema(errorResponse), example: { success: false, error: { code: "FORBIDDEN", message: "Bạn không có quyền truy cập khu vực quản trị." } } } } },
-          503: { description: "Không đọc được dữ liệu tổng quan", content: { "application/json": { schema: z.toJSONSchema(errorResponse), example: error } } },
+          503: { description: "Không đọc được dữ liệu tổng quan", content: { "application/json": { schema: z.toJSONSchema(errorResponse), example: unavailable } } },
         },
       },
     },

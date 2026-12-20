@@ -43,13 +43,19 @@ describeWithDatabase("dashboard NH-32", () => {
   }
 
   test("dashboard trả số liệu 0 và danh sách trống khi chưa có đơn hoặc mẫu", async () => {
+    // TEST_DATABASE_URL points at the isolated integration database. Clear the
+    // dashboard source tables so this assertion exercises a genuinely empty dataset.
+    await db!.order.deleteMany();
+    await db!.product.deleteMany();
     const { client } = await admin();
     const response = await client.get("/api/v1/admin/dashboard").expect(200);
-    expect(response.body.data).toMatchObject({
-      revenue: expect.any(Number), pendingOrders: expect.any(Number), productCount: expect.any(Number), outOfStockCount: expect.any(Number),
-      recentOrders: expect.any(Array),
+    expect(response.body.data).toEqual({
+      revenue: 0,
+      pendingOrders: 0,
+      productCount: 0,
+      outOfStockCount: 0,
+      recentOrders: [],
     });
-    expect(response.body.data.recentOrders.length).toBeLessThanOrEqual(5);
   });
 
   test("doanh thu chỉ gồm subtotal đơn hoàn thành; đếm mẫu ẩn, hàng hết và 5 đơn mới nhất ổn định", async () => {
