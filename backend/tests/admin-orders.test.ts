@@ -1,0 +1,63 @@
+import { randomUUID } from "node:crypto";
+import argon2 from "argon2";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { createApp } from "../src/app.js";
+import { bootstrapAdmin } from "../prisma/bootstrap-admin.js";
+import { seedShippingZones } from "../src/shipping.js";
+import { orderCodeForId } from "../src/modules/order-format.js";
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const describeWithDatabase = databaseUrl ? describe : describe.skip;
+const db = databaseUrl ? new PrismaClient({ datasourceUrl: databaseUrl }) : undefined;
+const app = db ? createApp(db) : undefined;
+const prefix = "nh23-admin-orders-";
+const password = "hoa-tuoi-2026";
+
+beforeAll(async () => {
+  vi.stubEnv("NODE_ENV", "test"); vi.stubEnv("SESSION_SECRET", "nh23-admin-orders-secret-at-least-32"); vi.stubEnv("APP_ORIGIN", "http://localhost:5173");
+  if (db) await seedShippingZones(db);
+});
+afterAll(async () => {
+  if (db) {
+    const users = await db.user.findMany({ where: { email: { startsWith: prefix } }, select: { id: true } });
+    await db.order.deleteMany({ where: { userId: { in: users.map(user => user.id) } } });
+    await db.session.deleteMany({ where: { userId: { in: users.map(user => user.id) } } });
+    await db.user.deleteMany({ where: { id: { in: users.map(user => user.id) } } });
+    await db.$disconnect();
+  }
+  vi.unstubAllEnvs();
+});
+
+describeWithDatabase("tra cứu đơn quản trị NH-23", () => {
+  async function admin() {
+    const email = `${prefix}${randomUUID()}@example.test`;
+    await bootstrapAdmin(db!, { email, password });
+    const client = request.agent(app!); const csrf = await client.get("/api/v1/admin/auth/csrf").expect(200);
+    await client.post("/api/v1/admin/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf.body.data.csrfToken).send({ email, password }).expect(200);
+    return client;
+  }
+  test("lọc trước phân trang, chi tiết trả lịch sử và khách bị từ chối", async () => {
+    const email = `${prefix}${randomUUID()}@example.test`;
+    const customer = await db!.user.create({ data: { fullName: "Nguyễn Khách Tìm", email, phone: "0900000000", passwordHash: await argon2.hash(password), role: "CUSTOMER" } });
+    const zone = await db!.shippingZone.findUniqueOrThrow({ where: { code: "LC" } });
+    const day = new Date("2026-12-20T00:00:00.000Z");
+    const order = await db!.order.create({ data: { userId: customer.id, zoneId: zone.id, zoneCode: zone.code, buyerName: customer.fullName, buyerPhone: customer.phone!, recipientName: "Trần Người Nhận", recipientPhone: "0911111111", address: "123 Đường Hoa", deliveryDate: day, cardMessage: "Chúc mừng", shopNote: "Gói cẩn thận", paymentMethod: "COD", subtotal: 490000, shippingFee: zone.fee, total: 490000 + zone.fee, idempotencyKey: randomUUID(), requestHash: "a".repeat(64), history: { create: { actorId: customer.id, toStatus: "PENDING", internalNote: "Chỉ admin xem" } } } });
+    await db!.order.createMany({ data: Array.from({ length: 10 }, (_, index) => ({ userId: customer.id, zoneId: zone.id, zoneCode: zone.code, buyerName: "Khác", buyerPhone: "0922222222", recipientName: "Người nhận", recipientPhone: "0933333333", address: "456 Đường Hoa", deliveryDate: day, paymentMethod: "COD", subtotal: 100000, shippingFee: zone.fee, total: 100000 + zone.fee, idempotencyKey: randomUUID(), requestHash: `${index}`.padEnd(64, "b") })) });
+    const client = await admin();
+    const orderCode = orderCodeForId(order.id);
+    const filtered = await client.get(`/api/v1/admin/orders?q=${encodeURIComponent(orderCode)}&status=PENDING&deliveryDate=2026-12-20&page=1`).expect(200);
+    expect(filtered.body.data).toHaveLength(1);
+    expect(filtered.body.data[0]).toMatchObject({ buyerName: customer.fullName, recipientName: "Trần Người Nhận", code: orderCode });
+    const detail = await client.get(`/api/v1/admin/orders/${order.id}`).expect(200);
+    expect(detail.body.data).toMatchObject({ address: "123 Đường Hoa", cardMessage: "Chúc mừng", shippingFee: zone.fee, total: 490000 + zone.fee });
+    expect(detail.body.data.history[0]).toMatchObject({ internalNote: "Chỉ admin xem", actor: { fullName: customer.fullName, role: "CUSTOMER" } });
+    const secondPage = await client.get("/api/v1/admin/orders?page=2").expect(200);
+    expect(secondPage.body.data).toHaveLength(1);
+    expect(secondPage.body.meta).toMatchObject({ page: 2, pageSize: 10, total: 11, totalPages: 2 });
+    const customerClient = request.agent(app!); const csrf = (await customerClient.get("/api/v1/auth/me").expect(200)).body.data.csrfToken as string;
+    await customerClient.post("/api/v1/auth/login").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).send({ email, password }).expect(200);
+    await customerClient.get("/api/v1/admin/orders").expect(403);
+  });
+});

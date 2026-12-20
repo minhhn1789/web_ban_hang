@@ -5,6 +5,7 @@ import type { PrismaClient } from "@prisma/client";
 import { findActiveSession } from "./auth/service.js";
 import { validateCsrf } from "./auth/csrf.js";
 import { apiError, validationFields } from "./auth/schemas.js";
+import { orderCodeForId } from "./order-format.js";
 
 const previewBody = z.strictObject({
   items: z.array(z.strictObject({
@@ -74,7 +75,7 @@ async function orderDetail(db: PrismaClient, id: number, userId: number) {
   const order = await db.order.findFirst({ where: { id, userId }, include: { items: { orderBy: { id: "asc" } }, history: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } } });
   if (!order) throw new Error("NOT_FOUND");
   return {
-    id: order.id, code: `DH${String(order.id).padStart(6, "0")}`, status: order.status,
+    id: order.id, code: orderCodeForId(order.id), status: order.status,
     createdAt: order.createdAt.toISOString(), deliveryDate: order.deliveryDate.toISOString().slice(0, 10),
     buyerName: order.buyerName, buyerPhone: order.buyerPhone, recipientName: order.recipientName,
     recipientPhone: order.recipientPhone, address: order.address, zoneCode: order.zoneCode,
@@ -250,7 +251,7 @@ export function createOrdersRouter(db: PrismaClient) {
         db.order.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize, select: { id: true, status: true, createdAt: true, deliveryDate: true, total: true } }),
         db.order.count({ where }),
       ]);
-      res.json({ success: true, data: orders.map((order) => ({ id: order.id, code: `DH${String(order.id).padStart(6, "0")}`, status: order.status, createdAt: order.createdAt.toISOString(), deliveryDate: order.deliveryDate.toISOString().slice(0, 10), total: order.total })), meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
+      res.json({ success: true, data: orders.map((order) => ({ id: order.id, code: orderCodeForId(order.id), status: order.status, createdAt: order.createdAt.toISOString(), deliveryDate: order.deliveryDate.toISOString().slice(0, 10), total: order.total })), meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
     } catch { res.status(503).json(error("DATABASE_UNAVAILABLE", "Không thể tải lịch sử đơn hàng lúc này.")); }
   });
   return router;
