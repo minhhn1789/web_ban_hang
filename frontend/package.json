@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "test:unit": "node --test unit-tests/buy-now.test.mjs",
     "test": "playwright test"
   },
   "dependencies": {

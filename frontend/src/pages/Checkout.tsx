@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { createOrder, getAuthState, getCustomerProfile, previewOrder, RequestError, updateCustomerPhone, updateCustomerProfile, type AuthState, type CreateOrderInput, type CustomerProfile, type OrderPreview } from "../services/api";
 import { getShippingZones, type ShippingZone } from "../services/shipping-zones";
 import { readCart, saveCart, subscribeToCart, type CartLine } from "../services/cart";
+import { clearBuyNowIntent, pendingAttemptKey, readBuyNowIntent } from "../services/buy-now";
+import { cartAfterOrder, selectCheckoutItems, type CheckoutSource } from "../services/checkout-items";
 import { StoreHeader } from "../layouts/StoreHeader";
 
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
@@ -21,17 +23,16 @@ function dateBounds() {
   return { min, max: addCalendarDays(min, 30) };
 }
 
-type PendingOrderAttempt = { key: string; input: CreateOrderInput; preview: OrderPreview };
+type PendingOrderAttempt = { key: string; input: CreateOrderInput; preview: OrderPreview; source: CheckoutSource };
 type PriceReconfirmation = { previous: OrderPreview; current: OrderPreview; shippingFeeBefore: number };
 
-function pendingAttemptKey(userId: number) { return `nha-hoa:order-attempt:${userId}`; }
 function readPendingAttempt(userId: number): PendingOrderAttempt | null {
   try {
     const stored = window.sessionStorage.getItem(pendingAttemptKey(userId));
     if (!stored) return null;
     const attempt = JSON.parse(stored) as PendingOrderAttempt;
     if (!attempt.key || !attempt.input || !Array.isArray(attempt.input.items) || !attempt.preview || !Array.isArray(attempt.preview.lines)) return null;
-    return attempt;
+    return { ...attempt, source: attempt.source === "buy-now" ? "buy-now" : "cart" };
   } catch { return null; }
 }
 function savePendingAttempt(userId: number, attempt: PendingOrderAttempt) {
@@ -46,6 +47,7 @@ export function Checkout() {
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [zones, setZones] = useState<ShippingZone[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [checkoutSource, setCheckoutSource] = useState<CheckoutSource>("cart");
   const [zoneId, setZoneId] = useState("");
   const [deliveryDate, setDeliveryDate] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
@@ -77,14 +79,18 @@ export function Checkout() {
         }
         const [customerProfile, shippingZones] = await Promise.all([getCustomerProfile(), getShippingZones(controller.signal)]);
         if (!active) return;
+        const intent = readBuyNowIntent();
         const items = readCart(currentAuth.user.id);
-        setAuth(currentAuth); setProfile(customerProfile); setZones(shippingZones); setCart(items);
+        const pending = readPendingAttempt(currentAuth.user.id);
+        const selection = selectCheckoutItems(items, intent, pending);
+        setCheckoutSource(selection.source);
+        setCart(selection.items);
+        setAuth(currentAuth); setProfile(customerProfile); setZones(shippingZones);
         setBuyerPhone(customerProfile.phone ?? "");
         setRecipientName(customerProfile.fullName); setRecipientPhone(customerProfile.phone ?? "");
         setAddress(customerProfile.defaultAddress ?? "");
         setZoneId(String(customerProfile.defaultZoneId ?? shippingZones[0]?.id ?? ""));
         setDeliveryDate(dateBounds().min);
-        const pending = readPendingAttempt(currentAuth.user.id);
         if (pending) {
           setPendingAttempt(pending); setPreview(pending.preview);
           setRecipientIsBuyer(pending.input.recipientName === customerProfile.fullName && pending.input.recipientPhone === (customerProfile.phone ?? "") && pending.input.address === (customerProfile.defaultAddress ?? ""));
@@ -101,9 +107,12 @@ export function Checkout() {
 
   useEffect(() => {
     if (!auth?.user || auth.user.role !== "CUSTOMER") return;
-    const refresh = () => { setCart(readCart(auth.user!.id)); setPreview(null); };
+    const refresh = () => {
+      if (checkoutSource === "buy-now") return;
+      setCart(readCart(auth.user!.id)); setPreview(null);
+    };
     return subscribeToCart(refresh);
-  }, [auth]);
+  }, [auth, checkoutSource]);
 
   useEffect(() => {
     if (!recipientIsBuyer || !profile) return;
@@ -149,18 +158,16 @@ export function Checkout() {
           zoneId: Number(zoneId), expectedShippingFee: preview.shippingFee, expectedTotal: preview.total,
           recipientName, recipientPhone, address, deliveryDate, cardMessage, shopNote, paymentMethod: "COD",
         };
-        const next = { key: crypto.randomUUID(), input, preview };
+        const next = { key: crypto.randomUUID(), input, preview, source: checkoutSource };
         savePendingAttempt(auth.user!.id, next);
         setPendingAttempt(next);
         return next;
       })();
       const order = await createOrder(attempt.input, attempt.key, auth.csrfToken);
-      const purchased = new Map(attempt.input.items.map((item) => [item.productId, item.quantity]));
-      const remaining = readCart(auth.user.id).flatMap((line) => {
-        const quantity = line.quantity - (purchased.get(line.productId) ?? 0);
-        return quantity > 0 ? [{ ...line, quantity }] : [];
-      });
-      saveCart(auth.user.id, remaining);
+      if (attempt.source === "cart") {
+        saveCart(auth.user.id, cartAfterOrder(attempt.source, readCart(auth.user.id), attempt.input.items));
+      }
+      clearBuyNowIntent();
       clearPendingAttempt(auth.user.id);
       setPendingAttempt(null);
       window.location.assign(`/orders/${order.id}/success`);
@@ -204,6 +211,7 @@ export function Checkout() {
       <h1 id="checkout-title" className="mt-2 font-serif text-4xl md:text-5xl">Thông tin giao hoa</h1>
       {loading && <p role="status" className="py-12 text-center">Đang tải hồ sơ và phí giao…</p>}
       {!loading && error && !preview && <p role="alert" className="mt-6 rounded-xl bg-white p-4 text-sm text-[#a25360]">{error}</p>}
+      {!loading && checkoutSource === "buy-now" && !emptyCart && <p className="mt-6 rounded-xl bg-white p-4 text-sm">Đơn này chỉ gồm mẫu bạn vừa chọn mua ngay. Giỏ hàng của bạn được giữ riêng.</p>}
       {pendingAttempt && <p role="status" className="mt-6 rounded-xl bg-white p-4 text-sm">Kết quả lần gửi trước chưa rõ. Thông tin đơn đang được giữ nguyên; hãy thử gửi lại để lấy kết quả, không sửa nội dung lúc này.</p>}
       {emptyCart && <div className="mt-8 bg-white p-8 text-center"><p>Giỏ hàng đang trống.</p><a className="mt-4 inline-block underline" href="/products">Xem mẫu hoa</a></div>}
       {!loading && !emptyCart && <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px]">
