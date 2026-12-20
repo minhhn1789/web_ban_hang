@@ -26,6 +26,7 @@ export type ApiError = {
   code: string;
   message: string;
   fields?: Record<string, string>;
+  current?: OrderPreview | null;
 };
 
 export class RequestError extends Error {
@@ -143,11 +144,13 @@ export type CreatedOrder = {
   history: Array<{ status: string; createdAt: string }>;
 };
 
-export async function createOrder(input: {
+export type CreateOrderInput = {
   items: Array<{ productId: number; quantity: number; expectedUnitPrice: number }>;
   zoneId: number; expectedShippingFee: number; expectedTotal: number; recipientName: string;
   recipientPhone: string; address: string; deliveryDate: string; cardMessage: string; shopNote: string; paymentMethod: "COD";
-}, idempotencyKey: string, csrfToken: string): Promise<CreatedOrder> {
+};
+
+export async function createOrder(input: CreateOrderInput, idempotencyKey: string, csrfToken: string): Promise<CreatedOrder> {
   const response = await fetch("/api/v1/orders", {
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken, "Idempotency-Key": idempotencyKey },

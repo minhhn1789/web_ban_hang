@@ -55,15 +55,15 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
   }
   const submit = (client: ReturnType<typeof request.agent>, csrf: string, key: string, payload: object) => client.post("/api/v1/orders").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).set("Idempotency-Key", key).send(payload);
 
-  test("ghi bản sao đơn, lịch sử, trừ tồn một lần; retry cùng khóa trả đúng đơn", async () => {
+  test("mất phản hồi: retry cùng khóa và nội dung trả đơn cũ dù tồn đã hết", async () => {
     const { products, zone } = await fixtures([1]); const { client, csrf } = await customer(); const payload = body(products, zone.id, zone.fee);
     const key = randomUUID();
-    const first = await submit(client, csrf, key, payload).expect(201);
+    await submit(client, csrf, key, payload).expect(201);
     const retry = await submit(client, csrf, key, payload).expect(200);
-    expect(first.body.data).toMatchObject({ code: expect.stringMatching(/^DH\d{6,}$/), total: 490000 + zone.fee, status: "PENDING", paymentMethod: "COD" });
-    expect(first.body.data.history).toHaveLength(1);
+    expect(retry.body.data).toMatchObject({ code: expect.stringMatching(/^DH\d{6,}$/), total: 490000 + zone.fee, status: "PENDING", paymentMethod: "COD" });
+    expect(retry.body.data.history).toHaveLength(1);
     expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(0);
-    expect(retry.body.data.id).toBe(first.body.data.id);
+    expect(await db!.order.count({ where: { items: { some: { productId: products[0].id } } } })).toBe(1);
   });
 
   test("đơn nhiều dòng rollback tồn dòng đầu khi dòng sau thiếu hàng", async () => {
@@ -108,5 +108,30 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     expect(race.map((response) => response.status).sort()).toEqual([200, 201]);
     expect(race[0].body.data.id).toBe(race[1].body.data.id);
     expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(0);
+  });
+
+  test("giá hoa và phí giao đổi bù nhau vẫn cần giá mới và khóa mới", async () => {
+    const { products, zone } = await fixtures([2]);
+    const { client, csrf } = await customer();
+    const originalFee = zone.fee;
+    await db!.shippingZone.update({ where: { id: zone.id }, data: { fee: 30000 } });
+    const originalPrice = products[0].price;
+    try {
+      const payload = body(products, zone.id, 30000);
+      const key = randomUUID();
+      await db!.product.update({ where: { id: products[0].id }, data: { price: originalPrice + 10000 } });
+      await db!.shippingZone.update({ where: { id: zone.id }, data: { fee: 20000 } });
+
+      const changed = await submit(client, csrf, key, payload).expect(409);
+      expect(changed.body.error).toMatchObject({ code: "PRICE_CHANGED", current: { subtotal: 500000, shippingFee: 20000, total: 520000 } });
+      expect(changed.body.error.current.total).toBe(payload.expectedTotal);
+      expect(await db!.order.count({ where: { items: { some: { productId: products[0].id } } } })).toBe(0);
+
+      const reconfirmed = { ...payload, items: [{ ...payload.items[0], expectedUnitPrice: originalPrice + 10000 }], expectedShippingFee: 20000 };
+      const created = await submit(client, csrf, randomUUID(), reconfirmed).expect(201);
+      expect(created.body.data).toMatchObject({ subtotal: 500000, shippingFee: 20000, total: 520000 });
+    } finally {
+      await db!.shippingZone.update({ where: { id: zone.id }, data: { fee: originalFee } });
+    }
   });
 });
