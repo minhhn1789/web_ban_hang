@@ -337,9 +337,15 @@ export function ordersOpenApiPaths() {
       responses: {
         200: response("Đơn đã hủy và hoàn tồn", orderSuccess, { ...orderExample, data: { ...orderExample.data, status: "CANCELLED", history: [...orderExample.data.history, { status: "CANCELLED", createdAt: "2026-12-16T04:00:00.000Z" }] } }),
         401: response("Chưa đăng nhập", apiErrorSchema, error("UNAUTHENTICATED", "Vui lòng đăng nhập để hủy đơn.")),
-        403: response("Sai vai trò hoặc CSRF", apiErrorSchema, error("FORBIDDEN", "Chỉ khách hàng được hủy đơn của mình.")),
+        403: responseExamples("Sai vai trò hoặc CSRF không hợp lệ", apiErrorSchema, {
+          forbidden: { summary: "Sai vai trò", value: error("FORBIDDEN", "Chỉ khách hàng được hủy đơn của mình.") },
+          csrfInvalid: { summary: "CSRF thiếu hoặc sai", value: error("CSRF_INVALID", "Yêu cầu không hợp lệ. Vui lòng tải lại trang và thử lại.") },
+        }),
         404: response("Không tìm thấy đơn của khách hiện tại", apiErrorSchema, error("NOT_FOUND", "Không tìm thấy đơn hàng.")),
-        409: response("Đơn không còn ở trạng thái chờ", apiErrorSchema, error("STALE_ORDER", "Đơn hàng đã thay đổi. Vui lòng tải lại.")),
+        409: responseExamples("Đơn không còn ở trạng thái chờ hoặc bước chuyển không hợp lệ", apiErrorSchema, {
+          staleOrder: { summary: "Đơn đã thay đổi", value: error("STALE_ORDER", "Đơn hàng đã thay đổi. Vui lòng tải lại.") },
+          invalidTransition: { summary: "Không thể hủy đơn", value: error("INVALID_TRANSITION", "Không thể hủy đơn ở trạng thái hiện tại.") },
+        }),
         422: response("Lý do không hợp lệ", apiErrorSchema, error("VALIDATION_ERROR", "Lý do hủy đơn không hợp lệ.")),
         503: response("Cơ sở dữ liệu không khả dụng", apiErrorSchema, error("DATABASE_UNAVAILABLE", "Không thể hủy đơn hàng lúc này.")),
       },

@@ -164,6 +164,23 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     expect(cancellations.find(response => response.status === 200)?.body.data.history.at(-1)).toMatchObject({ status: "CANCELLED" });
   });
 
+  test("khách hủy đồng thời admin xác nhận thì chỉ một thao tác thắng", async () => {
+    const { products, zone } = await fixtures([3]); const owner = await customer(); const staff = await admin();
+    const created = await submit(owner.client, owner.csrf, randomUUID(), body(products, zone.id, zone.fee)).expect(201);
+    const before = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    const race = await Promise.all([
+      owner.client.post(`/api/v1/orders/${created.body.data.id}/cancel`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", owner.csrf).send({ reason: "Tôi đổi ý." }),
+      staff.client.patch(`/api/v1/admin/orders/${created.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PENDING", status: "PROCESSING" }),
+    ]);
+    expect(race.map(response => response.status).sort()).toEqual([200, 409]);
+    const order = await db!.order.findUniqueOrThrow({ where: { id: created.body.data.id } });
+    const after = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    expect(["CANCELLED", "PROCESSING"]).toContain(order.status);
+    expect(after.stock).toBe(before.stock + (order.status === "CANCELLED" ? 1 : 0));
+    expect(after.version).toBe(before.version + (order.status === "CANCELLED" ? 1 : 0));
+    expect(await db!.orderStatusHistory.count({ where: { orderId: order.id, toStatus: { in: ["CANCELLED", "PROCESSING"] } } })).toBe(1);
+  });
+
   test("admin phải ghi lý do hủy và không thể hủy đơn đã chuyển sang giao", async () => {
     const { products, zone } = await fixtures([4]); const owner = await customer(); const staff = await admin();
     const adminCancelled = await submit(owner.client, owner.csrf, randomUUID(), body(products, zone.id, zone.fee)).expect(201);
@@ -172,6 +189,13 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
     const cancelled = await staff.client.patch(`/api/v1/admin/orders/${adminCancelled.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PENDING", status: "CANCELLED", reason: "Khách yêu cầu hủy." }).expect(200);
     expect(cancelled.body.data.history.at(-1)).toMatchObject({ status: "CANCELLED", reason: "Khách yêu cầu hủy.", restocked: true });
     expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(beforeCancel.stock + 1);
+
+    const processingOrder = await submit(owner.client, owner.csrf, randomUUID(), body(products, zone.id, zone.fee)).expect(201);
+    await staff.client.patch(`/api/v1/admin/orders/${processingOrder.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PENDING", status: "PROCESSING" }).expect(200);
+    const beforeProcessingCancel = await db!.product.findUniqueOrThrow({ where: { id: products[0].id } });
+    const processingCancelled = await staff.client.patch(`/api/v1/admin/orders/${processingOrder.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PROCESSING", status: "CANCELLED", reason: "Cửa hàng không thể chuẩn bị mẫu." }).expect(200);
+    expect(processingCancelled.body.data.history.at(-1)).toMatchObject({ status: "CANCELLED", reason: "Cửa hàng không thể chuẩn bị mẫu.", restocked: true });
+    expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(beforeProcessingCancel.stock + 1);
 
     const inDelivery = await submit(owner.client, owner.csrf, randomUUID(), body(products, zone.id, zone.fee)).expect(201);
     await staff.client.patch(`/api/v1/admin/orders/${inDelivery.body.data.id}/status`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", staff.csrf).send({ expectedStatus: "PENDING", status: "PROCESSING" }).expect(200);
