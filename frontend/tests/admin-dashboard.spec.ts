@@ -36,19 +36,46 @@ test("NH-32: đơn trống và lỗi tải tổng quan có thông báo tiếng V
   await expect(page.getByText("Chưa có đơn hàng nào. Đơn mới sẽ xuất hiện tại đây.")).toBeVisible();
 });
 
-test("V2-08: điều hướng quản trị mở được trên màn hình hẹp và giữ trạng thái trang hiện tại", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await authenticatedAdmin(page);
-  await page.route("**/api/v1/admin/dashboard", (route) => route.fulfill({ json: { success: true, data: dashboard } }));
-  await page.goto("/admin");
+for (const width of [390, 768, 1024, 1440]) {
+  test(`V2-08: bố cục quản trị và điều hướng thích ứng ở ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await authenticatedAdmin(page);
+    await page.route("**/api/v1/admin/dashboard", (route) => route.fulfill({ json: { success: true, data: dashboard } }));
+    await page.goto("/admin");
 
-  const navigation = page.getByRole("navigation", { name: "Điều hướng quản trị" });
-  await expect(navigation).toBeVisible();
-  const toggle = page.getByRole("button", { name: "Đóng menu quản trị" });
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await toggle.click();
-  await expect(page.getByRole("button", { name: "Mở menu quản trị" })).toHaveAttribute("aria-expanded", "false");
-  await page.getByRole("button", { name: "Mở menu quản trị" }).click();
-  await expect(page.getByRole("link", { name: "Đơn hàng" })).toHaveAttribute("href", "/admin/orders");
-  await expect(page.getByRole("link", { name: "Tổng quan" })).toHaveAttribute("aria-current", "page");
-});
+    const navigation = page.getByRole("navigation", { name: "Điều hướng quản trị" });
+    const sidebar = page.locator("aside");
+    const main = page.locator("main");
+    await expect(page.getByRole("heading", { name: "Tổng quan", level: 1 })).toBeVisible();
+    await expect(navigation).toBeVisible();
+    await expect(page.getByRole("link", { name: "Tổng quan" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: "Đơn hàng" })).toHaveAttribute("href", "/admin/orders");
+
+    const layout = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      page: document.documentElement.scrollWidth,
+      sidebar: document.querySelector("aside")!.getBoundingClientRect().toJSON(),
+      main: document.querySelector("main")!.getBoundingClientRect().toJSON(),
+    }));
+    expect(layout.page, "bố cục quản trị không tràn ngang").toBeLessThanOrEqual(layout.viewport + 1);
+    if (width < 768) {
+      await expect(page.getByRole("button", { name: "Đóng menu quản trị" })).toHaveAttribute("aria-expanded", "true");
+      expect(layout.main.y).toBeGreaterThanOrEqual(layout.sidebar.bottom);
+
+      await page.getByRole("button", { name: "Đóng menu quản trị" }).click();
+      await expect(navigation).toBeHidden();
+      await expect(page.getByRole("button", { name: "Mở menu quản trị" })).toHaveAttribute("aria-expanded", "false");
+      await page.getByRole("button", { name: "Mở menu quản trị" }).click();
+      await expect(navigation).toBeVisible();
+    } else {
+      await expect(page.getByRole("button", { name: "Thu gọn menu" })).toBeVisible();
+      expect(layout.main.x).toBeGreaterThanOrEqual(layout.sidebar.right);
+      expect(Math.abs(layout.main.y - layout.sidebar.y)).toBeLessThanOrEqual(1);
+
+      await page.getByRole("button", { name: "Thu gọn menu" }).click();
+      await expect(page.getByRole("button", { name: "Mở rộng menu" })).toBeVisible();
+      await expect(navigation).toBeVisible();
+      await expect(page.getByRole("link", { name: "Đơn hàng" })).toHaveAttribute("href", "/admin/orders");
+    }
+  });
+}
