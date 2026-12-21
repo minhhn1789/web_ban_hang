@@ -44,3 +44,24 @@ test("NH-30: lỗi tải phí giao hiển thị bằng tiếng Việt", async ({
   await page.goto("/admin/shipping");
   await expect(page.getByRole("alert")).toContainText("Không thể tải phí giao lúc này.");
 });
+
+test("V2-10: phí giao từ chối số âm và số thập phân trước khi gọi API", async ({ page }) => {
+  let patchCount = 0;
+  const zones = [{ id: 1, code: "FL", fee: 0 }, { id: 2, code: "LC", fee: 0 }, { id: 3, code: "TL", fee: 0 }];
+  await page.route("**/api/v1/admin/auth/csrf", (route) => route.fulfill({ json: { success: true, data: { csrfToken: "csrf" } } }));
+  await page.route("**/api/v1/admin/auth/me", (route) => route.fulfill({ json: { success: true, data: { user: admin } } }));
+  await page.route("**/api/v1/admin/shipping-zones**", async (route) => {
+    if (route.request().method() === "GET") await route.fulfill({ json: { success: true, data: zones } });
+    else { patchCount += 1; await route.fulfill({ json: { success: true, data: zones[0] } }); }
+  });
+
+  await page.goto("/admin/shipping");
+  await page.getByLabel("Phí giao (VND)").first().fill("-1");
+  await page.getByRole("button", { name: "Lưu phí giao" }).first().click();
+  await expect(page.getByRole("alert")).toContainText("số nguyên từ 0");
+  expect(patchCount).toBe(0);
+  await page.getByLabel("Phí giao (VND)").first().fill("1.5");
+  await page.getByRole("button", { name: "Lưu phí giao" }).first().click();
+  await expect(page.getByRole("alert")).toContainText("số nguyên từ 0");
+  expect(patchCount).toBe(0);
+});
