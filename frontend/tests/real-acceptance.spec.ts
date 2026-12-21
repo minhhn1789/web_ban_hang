@@ -47,7 +47,9 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
         const detail = await fetchData<{ related: Array<{ id: number }> }>(page, `/api/v1/products/${product.id}`);
         expect(detail.related.length).toBeLessThanOrEqual(4);
         await visit(page, `/products/${product.id}`, product.name);
-        await page.getByRole("button", { name: "Thêm vào giỏ" }).click();
+        const addToCart = page.getByRole("button", { name: "Thêm vào giỏ" });
+        await expect(addToCart).toBeEnabled();
+        await addToCart.click();
         await visit(page, "/cart", "Giỏ hàng");
         await visit(page, "/register", "Tạo tài khoản");
         await visit(page, "/login", "Đăng nhập");
@@ -101,10 +103,14 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
     const retained = products[0];
     const purchased = products[1];
     await page.goto(`/products/${retained.id}`);
-    await page.getByRole("button", { name: "Thêm vào giỏ" }).click();
+    const addRetained = page.getByRole("button", { name: "Thêm vào giỏ" });
+    await expect(addRetained).toBeEnabled();
+    await addRetained.click();
     await expect(page.getByText(`${retained.name} đã được thêm vào giỏ.`)).toBeVisible();
     await page.goto(`/products/${purchased.id}`);
-    await page.getByRole("button", { name: "Thêm vào giỏ" }).click();
+    const addPurchased = page.getByRole("button", { name: "Thêm vào giỏ" });
+    await expect(addPurchased).toBeEnabled();
+    await addPurchased.click();
     await expect(page.getByText(`${purchased.name} đã được thêm vào giỏ.`)).toBeVisible();
     await page.goto("/cart");
     await expect(page.getByText(retained.name, { exact: true })).toBeVisible();
