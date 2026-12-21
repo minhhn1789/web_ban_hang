@@ -84,7 +84,82 @@ body {
   background: url("./flowers.png") center / cover no-repeat;
 }
 
+.auth-page {
+  display: grid;
+  align-items: center;
+  background: radial-gradient(ellipse at 10% 8%, #ede4d8 0, transparent 35%), var(--nh-cream);
+  color: var(--nh-ink);
+}
+
+.auth-layout { min-height: min(760px, calc(100svh - 4rem)); }
+
+.auth-art {
+  position: relative;
+  min-height: 250px;
+  overflow: hidden;
+  border-radius: 1.75rem;
+  background: var(--nh-beige);
+  isolation: isolate;
+}
+
+.auth-art::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(48 43 38 / 4%) 15%, rgb(48 43 38 / 70%) 100%);
+  content: "";
+}
+
+.auth-art > img {
+  position: absolute;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 48% 40%;
+  transform: scale(1.03);
+}
+
+.auth-art-copy {
+  position: absolute;
+  right: clamp(1.4rem, 4vw, 3.5rem);
+  bottom: clamp(1.5rem, 5vw, 3.5rem);
+  left: clamp(1.4rem, 4vw, 3.5rem);
+  max-width: 34rem;
+  color: #fffdf9;
+  text-shadow: 0 1px 16px rgb(0 0 0 / 20%);
+}
+
+.auth-art-copy h2 {
+  margin: .6rem 0 .75rem;
+  font-size: clamp(2.5rem, 5.4vw, 4.5rem);
+  line-height: .98;
+}
+
+.auth-art-copy > p:last-child { max-width: 28rem; font-size: 1rem; line-height: 1.7; }
+.auth-eyebrow { font-size: .76rem; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; }
+
+.auth-card {
+  align-self: center;
+  width: 100%;
+  padding: clamp(1.5rem, 4vw, 3.25rem);
+  border: 1px solid rgb(52 75 60 / 9%);
+  border-radius: 1.75rem;
+  background: rgb(255 253 250 / 96%);
+  box-shadow: 0 24px 70px rgb(48 43 38 / 7%);
+}
+
+.auth-card label { font-size: 1rem; }
+.auth-card input { min-height: 3.25rem; font-size: 1rem; }
+.auth-card button { min-height: 3.25rem; font-size: 1rem; }
+
 @media (max-width: 48rem) {
+  .auth-layout { min-height: 0; }
+  .auth-art { min-height: 240px; max-height: 34svh; }
+  .auth-art-copy { right: 1.25rem; bottom: 1.25rem; left: 1.25rem; }
+  .auth-art-copy h2 { font-size: clamp(2.35rem, 12vw, 3.5rem); }
+  .auth-art-copy > p:last-child { max-width: 24rem; margin-bottom: 0; font-size: .9rem; }
+  .auth-card { padding: 1.5rem; }
   .botanical-hero {
     background:
       linear-gradient(180deg, rgb(250 247 240 / 90%) 0%, rgb(250 247 240 / 84%) 62%, rgb(250 247 240 / 68%) 100%),
