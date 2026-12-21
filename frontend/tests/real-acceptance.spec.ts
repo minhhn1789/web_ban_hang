@@ -44,6 +44,8 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
         await visit(page, "/products", "Chọn hoa gửi lời thương");
         const products = await fetchData<{ id: number; name: string; inStock: boolean }[]>(page, "/api/v1/products");
         const product = products.find(item => item.inStock)!;
+        const detail = await fetchData<{ related: Array<{ id: number }> }>(page, `/api/v1/products/${product.id}`);
+        expect(detail.related.length).toBeLessThanOrEqual(4);
         await visit(page, `/products/${product.id}`, product.name);
         await page.getByRole("button", { name: "Thêm vào giỏ" }).click();
         await visit(page, "/cart", "Giỏ hàng");
