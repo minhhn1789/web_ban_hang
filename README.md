@@ -104,7 +104,7 @@ SELECT id, name, price, stock, is_visible FROM products ORDER BY id;
 SELECT id, zone_code, status, subtotal, shipping_fee, total FROM orders ORDER BY id;
 ```
 
-Không chọn `users.password_hash`, không truy vấn/xuất `sessions.token_hash`, và không chia sẻ file env, cookie hay dữ liệu cá nhân. API admin chỉ trả hồ sơ/mật khẩu theo hợp đồng; hash và token không được trả ra giao diện quản trị. Cookie `NH_SESSION` là `HttpOnly`, chứa mã phiên ngẫu nhiên và có hạn tuyệt đối 8 giờ cho admin; PostgreSQL giữ hash mã phiên. Cookie CSRF quản trị `NH_ADMIN_CSRF` tách riêng. Logout thu hồi phiên.
+Không chọn `users.password_hash`, không truy vấn/xuất `sessions.token_hash`, và không chia sẻ file env, cookie hay dữ liệu cá nhân. API quản trị chỉ trả các trường hồ sơ được phép theo hợp đồng; không trả mật khẩu, `password_hash`, `token_hash` hoặc mã phiên. Cookie `NH_SESSION` là `HttpOnly`, chứa mã phiên ngẫu nhiên và có hạn tuyệt đối 8 giờ cho admin; PostgreSQL giữ hash mã phiên. Cookie CSRF quản trị `NH_ADMIN_CSRF` tách riêng. Logout thu hồi phiên.
 
 ## Kiểm tra vùng giao NH-02
 
