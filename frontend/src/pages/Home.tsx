@@ -62,7 +62,7 @@ export function Home() {
           <p className="text-xs font-medium uppercase tracking-[.22em] text-[#8b5e5b]">Tiệm hoa tươi · Nhà Hoa</p>
           <h1 className="art-title my-6 max-w-2xl text-5xl leading-[1.14] text-[#344b3c] sm:text-6xl md:text-7xl">Gửi một chút dịu dàng</h1>
           <p className="max-w-lg text-base leading-7 text-[#514c45] md:text-lg">Có những điều ta muốn nói thật khẽ. Một bó hoa được chăm chút sẵn sẽ thay bạn gửi lời thương đến người mình quý.</p>
-          <a href="/products" className="mt-8 inline-flex min-h-12 items-center rounded-full bg-[#344b3c] px-6 text-base font-medium text-white transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b5e5b]">Khám phá bộ sưu tập</a>
+          <a href="/products" className="mt-8 inline-flex min-h-12 items-center rounded-full bg-[#344b3c] px-6 text-base font-medium text-white transition-transform hover:-translate-y-0.5 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b5e5b]">Khám phá bộ sưu tập</a>
         </div>
         <div className="pointer-events-none absolute bottom-4 right-5 hidden text-right text-xs italic tracking-wide text-[#514c45]/75 md:block">Mỗi mùa hoa, một lời thương</div>
       </div>
