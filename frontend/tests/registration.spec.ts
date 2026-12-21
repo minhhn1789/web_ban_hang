@@ -78,5 +78,7 @@ test("T01: email đã dùng được báo ngay cạnh trường email", async ({
   await page.getByLabel("Xác nhận mật khẩu").fill("hoa-tuoi-2026");
   await page.getByRole("button", { name: "Đăng ký" }).click();
   await expect(page.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("Email")).toHaveAttribute("aria-describedby", "email-error");
   await expect(page.getByText("Email này đã được đăng ký.")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

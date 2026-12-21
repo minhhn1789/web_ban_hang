@@ -14,6 +14,7 @@ export function Login() {
   const [loading, setLoading] = useState(true);
   const [values, setValues] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
+  const [invalidFields, setInvalidFields] = useState({ email: false, password: false });
   const [submitting, setSubmitting] = useState(false);
   const [mergeFailed, setMergeFailed] = useState(false);
   const [mergeSucceeded, setMergeSucceeded] = useState(false);
@@ -39,6 +40,7 @@ export function Login() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setInvalidFields({ email: false, password: false });
     if (!auth) {
       setError("Không thể xác minh yêu cầu. Vui lòng tải lại trang.");
       return;
@@ -59,6 +61,14 @@ export function Login() {
       window.dispatchEvent(new CustomEvent("nha-hoa:auth-change", { detail: signedIn }));
     } catch (cause) {
       setMergeSucceeded(false);
+      setInvalidFields(cause instanceof RequestError && cause.apiError.code === "INVALID_CREDENTIALS"
+        ? { email: true, password: true }
+        : cause instanceof RequestError && cause.apiError.code === "VALIDATION_ERROR"
+          ? {
+              email: Boolean(cause.apiError.fields?.email),
+              password: Boolean(cause.apiError.fields?.password),
+            }
+          : { email: false, password: false });
       setError(cause instanceof RequestError ? cause.message : "Không thể đăng nhập. Vui lòng thử lại.");
     } finally {
       setSubmitting(false);
@@ -121,15 +131,21 @@ export function Login() {
             <div>
               <label className="mb-2 block text-sm font-medium" htmlFor="email">Email</label>
               <input id="email" name="email" type="email" autoComplete="username" required value={values.email}
-                onChange={(event) => setValues((current) => ({ ...current, email: event.target.value }))}
-                aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined}
+                onChange={(event) => {
+                  setValues((current) => ({ ...current, email: event.target.value }));
+                  setInvalidFields((current) => ({ ...current, email: false }));
+                }}
+                aria-invalid={invalidFields.email} aria-describedby={error ? "login-error" : undefined}
                 className="w-full rounded-xl border border-[#d9d4cc] bg-[#fffdfa] px-4 py-3 outline-none focus:border-[#344b3c] focus:ring-2 focus:ring-[#344b3c]/15" />
             </div>
             <div>
               <label className="mb-2 block text-sm font-medium" htmlFor="password">Mật khẩu</label>
               <input id="password" name="password" type="password" autoComplete="current-password" required value={values.password}
-                onChange={(event) => setValues((current) => ({ ...current, password: event.target.value }))}
-                aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined}
+                onChange={(event) => {
+                  setValues((current) => ({ ...current, password: event.target.value }));
+                  setInvalidFields((current) => ({ ...current, password: false }));
+                }}
+                aria-invalid={invalidFields.password} aria-describedby={error ? "login-error" : undefined}
                 className="w-full rounded-xl border border-[#d9d4cc] bg-[#fffdfa] px-4 py-3 outline-none focus:border-[#344b3c] focus:ring-2 focus:ring-[#344b3c]/15" />
             </div>
             {error && <p id="login-error" role="alert" className="text-sm text-[#955b61]">{error}</p>}

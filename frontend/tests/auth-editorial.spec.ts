@@ -24,6 +24,8 @@ test("đăng nhập và đăng ký có tranh hoa, dễ đọc trên màn hình n
   });
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toHaveText("Email hoặc mật khẩu không đúng.");
+  await expect(page.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("Mật khẩu")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByLabel("Mật khẩu")).toBeFocused();
 
   await page.goto("/register?next=%2Fcart");
@@ -34,6 +36,25 @@ test("đăng nhập và đăng ký có tranh hoa, dễ đọc trên màn hình n
   const desktopArtX = await page.locator(".auth-art").evaluate((element) => element.getBoundingClientRect().x);
   const desktopCardX = await page.locator(".auth-card").evaluate((element) => element.getBoundingClientRect().x);
   expect(desktopArtX).toBeLessThan(desktopCardX);
+});
+
+test("lỗi máy chủ khi đăng nhập không đánh dấu thông tin đăng nhập sai", async ({ page }) => {
+  await page.route("**/api/v1/auth/me", async (route) => {
+    await route.fulfill({ json: { success: true, data: { user: null, csrfToken: "test-csrf" } } });
+  });
+  await page.route("**/api/v1/auth/login", async (route) => {
+    await route.fulfill({ status: 500, json: {
+      success: false, error: { code: "INTERNAL_ERROR", message: "Máy chủ đang bận. Vui lòng thử lại." },
+    } });
+  });
+
+  await page.goto("/login");
+  await page.getByLabel("Email").fill("an@example.com");
+  await page.getByLabel("Mật khẩu").fill("hoa-tuoi-2026");
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Máy chủ đang bận. Vui lòng thử lại.");
+  await expect(page.getByLabel("Email")).toHaveAttribute("aria-invalid", "false");
+  await expect(page.getByLabel("Mật khẩu")).toHaveAttribute("aria-invalid", "false");
 });
 
 test("đăng nhập giữ giỏ khách và loại bỏ đích quay lại bên ngoài", async ({ page }) => {
