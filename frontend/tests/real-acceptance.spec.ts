@@ -125,9 +125,11 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
     await page.getByRole("button", { name: "Đặt hàng · Thanh toán COD" }).click();
     const response = await responsePromise;
     expect(response.status()).toBe(201);
-    const { data: order } = await response.json();
-    expect(order.lines.map((line: { productId: number; quantity: number }) => ({ productId: line.productId, quantity: line.quantity }))).toEqual([{ productId: purchased.id, quantity: 1 }]);
-    await expect(page).toHaveURL(`/orders/${order.id}/success`);
+    await expect(page).toHaveURL(/\/orders\/\d+\/success$/);
+    const orderId = Number(new URL(page.url()).pathname.split("/")[2]);
+    const order = await fetchData<{ id: number; code: string; lines: { productId: number; quantity: number }[] }>(page, `/api/v1/orders/${orderId}`);
+    expect(order.id).toBe(orderId);
+    expect(order.lines.map(({ productId, quantity }) => ({ productId, quantity }))).toEqual([{ productId: purchased.id, quantity: 1 }]);
     await page.reload();
     await expect(page.getByText(order.code, { exact: true })).toBeVisible();
     await page.goto("/cart");
