@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { getAuthState, loginCustomer, RequestError, safeInternalDestination, type AuthState } from "../services/api";
 import { logoutAndClearAuth } from "../services/logout";
 import { mergeGuestCartIntoUser } from "../services/cart";
+import flowers from "../flowers.png";
 
 export function Login() {
   const destination = safeInternalDestination(new URLSearchParams(window.location.search).get("next"));
@@ -90,45 +91,57 @@ export function Login() {
   }
 
   return (
-    <main className="min-h-svh bg-[#f8f5ef] px-5 py-10 text-[#253d31] sm:grid sm:place-items-center">
-      <section className="mx-auto w-full max-w-lg rounded-3xl bg-white p-6 shadow-sm sm:p-10">
-        <a className="text-sm text-[#55665d] underline-offset-4 hover:underline" href="/">← Nhà Hoa</a>
-        <p className="mt-8 text-xs uppercase tracking-[.22em] text-[#a25360]">Tài khoản khách hàng</p>
-        <h1 className="my-4 text-4xl">Đăng nhập</h1>
+    <main className="auth-page min-h-svh px-5 py-8 sm:px-8 sm:py-12">
+      <div className="auth-layout mx-auto grid w-full max-w-6xl items-stretch gap-6 lg:grid-cols-[1.04fr_.96fr] lg:gap-8">
+      <aside className="auth-art" aria-label="Không gian hoa Nhà Hoa">
+        <img src={flowers} alt="Bình hoa dịu dàng trong nắng" />
+        <div className="auth-art-copy">
+          <p className="auth-eyebrow">Nhà Hoa · gửi điều dịu dàng</p>
+          <h2 className="art-title">Có những lời<br />được gửi bằng hoa.</h2>
+          <p>Mỗi lần trở lại, bạn có thể tiếp tục chọn món quà nhỏ dành riêng cho một người thương.</p>
+        </div>
+      </aside>
+      <section className="auth-card">
+        <a className="text-sm text-[#716b64] underline-offset-4 hover:underline" href="/">← Nhà Hoa</a>
+        <p className="mt-8 text-xs uppercase tracking-[.22em] text-[#955b61]">Tài khoản khách hàng</p>
+        <h1 className="section-title my-4 text-4xl">Đăng nhập</h1>
         {registered && <p role="status" className="mb-5 text-sm text-[#31764e]">Tài khoản của bạn đã được tạo thành công.</p>}
-        {loading ? <p role="status" className="text-sm text-[#55665d]">Đang kiểm tra phiên đăng nhập…</p> : auth?.user ? (
+        {loading ? <p role="status" className="text-sm text-[#716b64]">Đang kiểm tra phiên đăng nhập…</p> : auth?.user ? (
           <div>
             <p className="text-sm">Xin chào, {auth.user.fullName}</p>
             {mergeSucceeded && <p role="status" className="mt-3 text-sm text-[#31764e]">Đăng nhập thành công. Bạn có thể tiếp tục mua sắm.</p>}
             <div className="mt-6 flex flex-wrap items-center gap-4">
-              <a className="rounded-xl bg-[#253d31] px-5 py-3 text-sm font-medium text-white" href={destination}>Tiếp tục</a>
+              <a className="rounded-xl bg-[#344b3c] px-5 py-3 text-sm font-medium text-white" href={destination}>Tiếp tục</a>
               {mergeFailed && <button type="button" onClick={retryCartMerge} className="text-sm underline">Thử gộp giỏ hàng lại</button>}
               <button type="button" onClick={() => void logout()} disabled={submitting} className="text-sm underline disabled:opacity-60">Đăng xuất</button>
             </div>
           </div>
         ) : (
-          <form onSubmit={submit} noValidate className="space-y-5">
+          <form aria-label="Đăng nhập khách hàng" onSubmit={submit} noValidate className="space-y-5">
             <div>
               <label className="mb-2 block text-sm font-medium" htmlFor="email">Email</label>
               <input id="email" name="email" type="email" autoComplete="username" required value={values.email}
                 onChange={(event) => setValues((current) => ({ ...current, email: event.target.value }))}
-                className="w-full rounded-xl border border-[#d8ddd8] bg-[#fffdfa] px-4 py-3 outline-none focus:border-[#253d31] focus:ring-2 focus:ring-[#253d31]/15" />
+                aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined}
+                className="w-full rounded-xl border border-[#d9d4cc] bg-[#fffdfa] px-4 py-3 outline-none focus:border-[#344b3c] focus:ring-2 focus:ring-[#344b3c]/15" />
             </div>
             <div>
               <label className="mb-2 block text-sm font-medium" htmlFor="password">Mật khẩu</label>
               <input id="password" name="password" type="password" autoComplete="current-password" required value={values.password}
                 onChange={(event) => setValues((current) => ({ ...current, password: event.target.value }))}
-                className="w-full rounded-xl border border-[#d8ddd8] bg-[#fffdfa] px-4 py-3 outline-none focus:border-[#253d31] focus:ring-2 focus:ring-[#253d31]/15" />
+                aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined}
+                className="w-full rounded-xl border border-[#d9d4cc] bg-[#fffdfa] px-4 py-3 outline-none focus:border-[#344b3c] focus:ring-2 focus:ring-[#344b3c]/15" />
             </div>
-            {error && <p role="alert" className="text-sm text-[#a25360]">{error}</p>}
-            <button type="submit" disabled={submitting || loading} className="w-full rounded-xl bg-[#253d31] px-5 py-3 font-medium text-white transition hover:bg-[#334d3f] disabled:cursor-wait disabled:opacity-60">
+            {error && <p id="login-error" role="alert" className="text-sm text-[#955b61]">{error}</p>}
+            <button type="submit" disabled={submitting || loading} className="w-full rounded-xl bg-[#344b3c] px-5 py-3 font-medium text-white transition hover:bg-[#425a49] disabled:cursor-wait disabled:opacity-60">
               {submitting ? "Đang đăng nhập…" : "Đăng nhập"}
             </button>
           </form>
         )}
-        {!auth?.user && <p className="mt-6 text-center text-sm text-[#55665d]">Chưa có tài khoản? <a className="font-medium text-[#253d31] underline" href="/register">Tạo tài khoản</a></p>}
-        {error && auth?.user && <p role="alert" className="mt-5 text-sm text-[#a25360]">{error}</p>}
+        {!auth?.user && <p className="mt-6 text-center text-sm text-[#716b64]">Chưa có tài khoản? <a className="font-medium text-[#344b3c] underline" href="/register">Tạo tài khoản</a></p>}
+        {error && auth?.user && <p role="alert" className="mt-5 text-sm text-[#955b61]">{error}</p>}
       </section>
+      </div>
     </main>
   );
 }
