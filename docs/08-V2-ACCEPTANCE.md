@@ -1,0 +1,41 @@
+# V2 · Trạng thái nghiệm thu
+
+## Kết quả của lượt triển khai V2-12
+
+Đây là trạng thái môi trường hiện tại, không phải biên bản đạt nghiệm thu toàn bộ:
+
+| Hạng mục | Trạng thái | Ghi chú |
+|---|---|---|
+| Kiểm tra 22 trang và 404 bằng Playwright ở 390/768/1024/1440 px | Chưa chạy | Đã có `frontend/tests/real-acceptance.spec.ts`; cần bật `NH_REAL_ACCEPTANCE=1` và dùng DB demo riêng. |
+| Test 404, font Be Vietnam Pro, nền ảnh trang chủ/bộ sưu tập, cuộn ngang và focus | Chưa chạy | Đã thêm test UI; worktree hiện không có Playwright hoặc dependency frontend. |
+| Build và typecheck frontend | Chưa chạy | Không có `frontend/node_modules` hoặc binary `tsc`. |
+| Ảnh trang chủ và bộ sưu tập desktop/mobile | Chưa tạo | Test chụp sẽ lưu `test-results/v2-12/{trang-chu,bo-suu-tap}-{desktop,mobile}.png` khi chạy thành công. |
+| Docker Compose, seed demo và T20 kiểm tra volume | Chưa xác minh | Máy không có Docker CLI/Engine; không đánh dấu T20 đạt. |
+| Tương phản màu bằng kiểm tra thị giác | Chưa xác minh | Cần xem bản dựng trong trình duyệt và đánh giá trực quan; test DOM không thay thế kiểm tra tương phản. |
+
+Các kết quả cũ trong README là bằng chứng của những lượt/ticket trước, không phải kết quả chạy trên integration branch V2-12. Không dùng chúng để đánh dấu T19 hoặc T20 của nhánh này là đạt.
+
+## Chạy lại khi có môi trường
+
+1. Tạo `.env.test` theo README, dùng riêng mật khẩu, DB và Compose project `nh12test`.
+2. Khởi động và seed dữ liệu thử:
+
+   ```powershell
+   docker compose -p nh12test --env-file .env.test up --build -d
+   docker compose -p nh12test --env-file .env.test exec backend npm run seed:demo
+   ```
+
+3. Chạy build/typecheck và suite hồi quy UI. Với lượt Playwright đặt biến môi trường `NH_REAL_ACCEPTANCE=1`, `BASE_URL=http://127.0.0.1:5173`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` và `DEMO_CUSTOMER_PASSWORD` theo `.env.test` trong môi trường chạy test:
+
+   ```powershell
+   docker compose -p nh12test --env-file .env.test exec backend npm run typecheck
+   docker compose -p nh12test --env-file .env.test exec backend npm run build
+   docker compose -p nh12test --env-file .env.test exec frontend npm run typecheck
+   docker compose -p nh12test --env-file .env.test exec frontend npm run build
+   docker compose -p nh12test --env-file .env.test exec frontend npm test -- tests/not-found.spec.ts
+   docker compose -p nh12test --env-file .env.test exec frontend npm test -- tests/real-acceptance.spec.ts
+   ```
+
+4. Mở ảnh trong `frontend/test-results/v2-12` để xem trang chủ và bộ sưu tập trên desktop/mobile; kiểm tra thủ công độ tương phản, ảnh nền và focus ở cả bốn độ rộng. Chỉ ghi T20 đạt sau khi chạy được Docker và xác nhận PostgreSQL/ảnh vẫn còn sau recreate container theo checklist trong README.
+
+Không đưa giá trị bí mật vào repo, lệnh lưu lại, log hoặc ảnh. Dừng môi trường thử bằng `docker compose -p nh12test --env-file .env.test down`; chỉ dùng `down -v` khi chủ động muốn xóa volume thử nghiệm.

@@ -1,3 +1,5 @@
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 const enabled = process.env.NH_REAL_ACCEPTANCE === "1";
@@ -22,8 +24,19 @@ async function visit(page: Page, path: string, heading: string | RegExp) {
   await page.goto(path);
   await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, page: document.documentElement.scrollWidth }));
-  expect(dimensions.page, path).toBeLessThanOrEqual(dimensions.viewport + 1);
+  const presentation = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    page: document.documentElement.scrollWidth,
+    language: document.documentElement.lang,
+    bodyFont: getComputedStyle(document.body).fontFamily,
+    headingFont: getComputedStyle(document.querySelector("h1")!).fontFamily,
+    bodyFontLoaded: document.fonts.check('16px "Be Vietnam Pro"'),
+  }));
+  expect(presentation.language, `${path} declares Vietnamese content`).toBe("vi");
+  expect(presentation.bodyFont, `${path} uses the functional Vietnamese font`).toContain("Be Vietnam Pro");
+  expect(presentation.bodyFontLoaded, `${path} loads the Vietnamese body font`).toBe(true);
+  expect(presentation.headingFont, `${path} applies a visible heading font`).toMatch(/Cormorant Garamond|Dancing Script|Be Vietnam Pro/);
+  expect(presentation.page, path).toBeLessThanOrEqual(presentation.viewport + 1);
 }
 
 test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
@@ -148,6 +161,35 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
       expect(adminErrors).toEqual([]);
     });
   }
+
+  test("V2-12: lưu ảnh trang chủ và bộ sưu tập ở desktop/mobile", async ({ browser }) => {
+    await mkdir("test-results/v2-12", { recursive: true });
+    for (const viewport of [
+      { name: "desktop", width: 1440, height: 900 },
+      { name: "mobile", width: 390, height: 844 },
+    ]) {
+      const context = await browser.newContext({ baseURL: process.env.BASE_URL, viewport: { width: viewport.width, height: viewport.height } });
+      const page = await context.newPage();
+      try {
+        for (const route of [
+          { path: "/", heading: "Gửi một chút dịu dàng", name: "trang-chu", visual: ".botanical-hero" },
+          { path: "/products", heading: "Chọn hoa gửi lời thương", name: "bo-suu-tap", visual: ".collection-banner" },
+        ]) {
+          await page.goto(route.path);
+          await expect(page.getByRole("heading", { name: route.heading, level: 1 })).toBeVisible();
+          await page.evaluate(() => document.fonts.ready);
+          const background = await page.locator(route.visual).evaluate(element => getComputedStyle(element).backgroundImage);
+          expect(background, `${route.path} shows its botanical background`).toContain("url(");
+          const imageUrl = background.match(/url\(["']?(.*?)["']?\)/)?.[1];
+          expect(imageUrl, `${route.path} resolves a botanical image`).toBeTruthy();
+          expect((await page.request.get(imageUrl!)).ok(), `${route.path} loads the botanical image`).toBe(true);
+          await page.screenshot({ path: join("test-results/v2-12", `${route.name}-${viewport.name}.png`), fullPage: true });
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  });
 
   test("T07/T08/T10: giỏ vãng lai, mua ngay qua đăng nhập, đặt COD thật và giữ giỏ cũ", async ({ page }) => {
     test.setTimeout(90000);
