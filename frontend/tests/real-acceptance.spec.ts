@@ -29,6 +29,60 @@ async function visit(page: Page, path: string, heading: string | RegExp) {
 test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
   test.skip(!enabled, "Cần môi trường nghiệm thu riêng đã seed demo và NH_REAL_ACCEPTANCE=1.");
 
+  test("T19: khách và admin có thể đăng nhập bằng Tab và Enter với API thật", async ({ browser }) => {
+    test.setTimeout(30000);
+    const customerContext = await browser.newContext({ baseURL: process.env.BASE_URL });
+    const customer = await customerContext.newPage();
+    customer.setDefaultTimeout(10000);
+    try {
+      await customer.goto("/login");
+      const customerEmailInput = customer.getByLabel("Email");
+      const customerPasswordInput = customer.getByLabel("Mật khẩu");
+      const customerSubmit = customer.getByRole("button", { name: "Đăng nhập", exact: true });
+      await expect(customerEmailInput).toBeVisible();
+      await customer.keyboard.press("Tab");
+      await expect(customer.getByRole("link", { name: "← Nhà Hoa" })).toBeFocused();
+      await customer.keyboard.press("Tab");
+      await expect(customerEmailInput).toBeFocused();
+      await customer.keyboard.type(customerEmail);
+      await customer.keyboard.press("Tab");
+      await expect(customerPasswordInput).toBeFocused();
+      await customer.keyboard.type(customerPassword);
+      await customer.keyboard.press("Tab");
+      await expect(customerSubmit).toBeFocused();
+      await customer.keyboard.press("Enter");
+      await expect(customer).toHaveURL("/");
+    } finally {
+      await customerContext.close();
+    }
+
+    const adminContext = await browser.newContext({ baseURL: process.env.BASE_URL });
+    const admin = await adminContext.newPage();
+    admin.setDefaultTimeout(10000);
+    try {
+      await admin.goto("/admin/login");
+      const adminEmailInput = admin.getByLabel("Email");
+      const adminPasswordInput = admin.getByLabel("Mật khẩu");
+      const adminSubmit = admin.getByRole("button", { name: "Đăng nhập quản trị", exact: true });
+      await expect(adminEmailInput).toBeVisible();
+      await admin.keyboard.press("Tab");
+      await expect(admin.getByRole("link", { name: "← Nhà Hoa" })).toBeFocused();
+      await admin.keyboard.press("Tab");
+      await expect(adminEmailInput).toBeFocused();
+      await admin.keyboard.type(process.env.ADMIN_EMAIL!);
+      await admin.keyboard.press("Tab");
+      await expect(adminPasswordInput).toBeFocused();
+      await admin.keyboard.type(process.env.ADMIN_PASSWORD!);
+      await admin.keyboard.press("Tab");
+      await expect(adminSubmit).toBeFocused();
+      await admin.keyboard.press("Enter");
+      await expect(admin).toHaveURL("/admin");
+      await expect(admin.getByRole("navigation", { name: "Điều hướng quản trị" })).toBeVisible();
+    } finally {
+      await adminContext.close();
+    }
+  });
+
   for (const width of [390, 768, 1024, 1440]) {
     test(`T19: các trang khách, admin và 404 ở chiều rộng ${width}px`, async ({ browser }) => {
       test.setTimeout(180000);
