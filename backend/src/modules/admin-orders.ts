@@ -35,7 +35,7 @@ const sessionParameter = { in: "cookie", name: "NH_SESSION", required: true, sch
 
 export function createAdminOrdersRouter(db: PrismaClient) {
   const router = express.Router();
-  router.use(requireAdmin(db));
+  router.use("/api/v1/admin/orders", requireAdmin(db));
   router.get("/api/v1/admin/orders", async (req, res) => {
     const parsed = querySchema.safeParse(req.query);
     if (!parsed.success) { res.status(422).json(error("VALIDATION_ERROR", "Bộ lọc đơn hàng không hợp lệ.")); return; }

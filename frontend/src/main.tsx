@@ -13,7 +13,7 @@ import { CustomerOrders } from "./pages/CustomerOrders";
 import "./style.css";
 
 const path = window.location.pathname.replace(/\/$/, "") || "/";
-const adminPage = path === "/admin/login" || path === "/admin" || path.startsWith("/admin/");
+
 const categoriesPage = path === "/admin/categories";
 const shippingPage = path === "/admin/shipping";
 const productsPage = path === "/admin/products";
@@ -22,6 +22,7 @@ const productEditMatch = path.match(/^\/admin\/products\/([1-9]\d*)\/edit$/);
 const adminOrderMatch = path.match(/^\/admin\/orders\/([1-9]\d*)$/);
 const customerIdMatch = path.match(/^\/admin\/customers\/([1-9]\d*)$/);
 const customersPage = path === "/admin/customers";
+const adminPage = path === "/admin/login" || path === "/admin" || categoriesPage || shippingPage || productsPage || productCreatePage || Boolean(productEditMatch) || path === "/admin/orders" || Boolean(adminOrderMatch) || customersPage || Boolean(customerIdMatch);
 const productDetailMatch = path.match(/^\/products\/([1-9]\d*)$/);
 const orderSuccessMatch = path.match(/^\/orders\/([1-9]\d*)\/success$/);
 const customerOrderMatch = path.match(/^\/account\/orders\/([1-9]\d*)$/);

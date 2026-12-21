@@ -74,7 +74,7 @@ export function Checkout() {
       try {
         const currentAuth = await getAuthState();
         if (!currentAuth.user || currentAuth.user.role !== "CUSTOMER") {
-          window.location.replace(`/login?next=${encodeURIComponent("/checkout")}`);
+          window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
           return;
         }
         const [customerProfile, shippingZones] = await Promise.all([getCustomerProfile(), getShippingZones(controller.signal)]);
@@ -203,18 +203,19 @@ export function Checkout() {
 
   const bounds = dateBounds();
   const invalidDate = !!deliveryDate && (deliveryDate < bounds.min || deliveryDate > bounds.max);
-  const emptyCart = !loading && cart.length === 0 && !pendingAttempt;
+  const initializationFailed = !loading && !auth && Boolean(error);
+  const emptyCart = !loading && !initializationFailed && cart.length === 0 && !pendingAttempt;
 
   return <main className="min-h-svh bg-[#f8f5ef] text-[#253d31]"><StoreHeader />
     <section className="mx-auto max-w-6xl px-5 pb-16 pt-10 md:pt-14" aria-labelledby="checkout-title">
       <p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Thanh toán khi nhận hoa</p>
       <h1 id="checkout-title" className="mt-2 font-serif text-4xl md:text-5xl">Thông tin giao hoa</h1>
       {loading && <p role="status" className="py-12 text-center">Đang tải hồ sơ và phí giao…</p>}
-      {!loading && error && !preview && <p role="alert" className="mt-6 rounded-xl bg-white p-4 text-sm text-[#a25360]">{error}</p>}
+      {!loading && error && !preview && <div className="mt-6 rounded-xl bg-white p-4 text-sm text-[#a25360]"><p role="alert">{error}</p>{initializationFailed && <button className="mt-3 underline" onClick={() => window.location.reload()}>Thử tải lại</button>}</div>}
       {!loading && checkoutSource === "buy-now" && !emptyCart && <p className="mt-6 rounded-xl bg-white p-4 text-sm">Đơn này chỉ gồm mẫu bạn vừa chọn mua ngay. Giỏ hàng của bạn được giữ riêng.</p>}
       {pendingAttempt && <p role="status" className="mt-6 rounded-xl bg-white p-4 text-sm">Kết quả lần gửi trước chưa rõ. Thông tin đơn đang được giữ nguyên; hãy thử gửi lại để lấy kết quả, không sửa nội dung lúc này.</p>}
       {emptyCart && <div className="mt-8 bg-white p-8 text-center"><p>Giỏ hàng đang trống.</p><a className="mt-4 inline-block underline" href="/products">Xem mẫu hoa</a></div>}
-      {!loading && !emptyCart && <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px]">
+      {!loading && !initializationFailed && !emptyCart && <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px]">
         <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); void refreshPreview(); }}>
           <section className="space-y-4 rounded-2xl bg-white p-5 sm:p-7" aria-labelledby="buyer-title">
             <h2 id="buyer-title" className="font-serif text-2xl">Người đặt hàng</h2>

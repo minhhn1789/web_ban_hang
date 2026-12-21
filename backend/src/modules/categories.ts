@@ -48,7 +48,7 @@ export function createCategoryRouter(db: PrismaClient) {
     res.set("Cache-Control", cacheControl);
     try {
       const categories = await db.category.findMany({ where: { isVisible: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
-      res.json(publicListEnvelope.parse({ success: true, data: categories.map(toCategory) }));
+      res.json(publicListEnvelope.parse({ success: true, data: categories.map((category) => { const { id, code, name } = toCategory(category); return { id, code, name }; }) }));
     } catch {
       databaseUnavailable(res, "Không thể tải danh mục lúc này.");
     }

@@ -83,6 +83,44 @@ describeWithDatabase("đặt đơn COD NH-19 qua API", () => {
   }
   const submit = (client: ReturnType<typeof request.agent>, csrf: string, key: string, payload: object) => client.post("/api/v1/orders").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrf).set("Idempotency-Key", key).send(payload);
 
+  test("T09: ngày giao theo ngày cửa hàng ở hai biên và từ chối ngày ngoài phạm vi", async () => {
+    const { products, zone } = await fixtures([5]);
+    const { client, csrf } = await customer();
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const day = (offset: number) => {
+      const date = new Date(`${today}T00:00:00.000Z`);
+      date.setUTCDate(date.getUTCDate() + offset);
+      return date.toISOString().slice(0, 10);
+    };
+    for (const offset of [-1, 31]) {
+      const rejected = await submit(client, csrf, randomUUID(), { ...body(products, zone.id, zone.fee), deliveryDate: day(offset) }).expect(422);
+      expect(rejected.body.error.fields.deliveryDate).toBeDefined();
+    }
+    for (const offset of [0, 30]) {
+      const created = await submit(client, csrf, randomUUID(), { ...body(products, zone.id, zone.fee), deliveryDate: day(offset) }).expect(201);
+      expect(created.body.data.deliveryDate).toBe(day(offset));
+    }
+    expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(3);
+  });
+
+  test("T10: hai bó 490.000 và phí 30.000 lưu tổng 1.010.000, trừ tồn và giữ ảnh chụp giá", async () => {
+    const { products, zone } = await fixtures([5]);
+    const { client, csrf } = await customer();
+    try {
+      await db!.shippingZone.update({ where: { id: zone.id }, data: { fee: 30000 } });
+      const payload = body(products, zone.id, 30000, [2]);
+      const created = await submit(client, csrf, randomUUID(), payload).expect(201);
+      expect(created.body.data).toMatchObject({ subtotal: 980000, shippingFee: 30000, total: 1010000, lines: [{ productId: products[0].id, unitPrice: 490000, quantity: 2, lineTotal: 980000 }] });
+      expect((await db!.product.findUniqueOrThrow({ where: { id: products[0].id } })).stock).toBe(3);
+      await db!.shippingZone.update({ where: { id: zone.id }, data: { fee: 50000 } });
+      await db!.product.update({ where: { id: products[0].id }, data: { price: 620000 } });
+      const detail = await client.get(`/api/v1/orders/${created.body.data.id}`).expect(200);
+      expect(detail.body.data).toMatchObject({ subtotal: 980000, shippingFee: 30000, total: 1010000, lines: [{ unitPrice: 490000, quantity: 2, lineTotal: 980000 }] });
+    } finally {
+      await db!.shippingZone.update({ where: { id: zone.id }, data: { fee: zone.fee } });
+    }
+  });
+
   test("mất phản hồi sau commit: retry cùng khóa trả đơn cũ dù tồn đã hết", async () => {
     const { products, zone } = await fixtures([1]);
     const lostResponseClient = request.agent(appThatDropsFirstCreateResponse());

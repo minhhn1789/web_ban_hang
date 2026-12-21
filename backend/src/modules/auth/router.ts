@@ -1,7 +1,7 @@
 import express from "express";
 import { z } from "zod";
 import type { PrismaClient } from "@prisma/client";
-import { makeCsrfToken, setCsrfCookie, validateCsrf } from "./csrf.js";
+import { getOrIssueCsrfToken, makeCsrfToken, setCsrfCookie, validateCsrf } from "./csrf.js";
 import { apiError, changePasswordBody, loginBody, loginSuccess, logoutSuccess, meSuccess, publicUser, registerSuccess, registrationBody, validationFields } from "./schemas.js";
 import { changeCustomerPassword, clearSessionCookie, CurrentPasswordInvalid, EmailAlreadyExists, findActiveSession, findCustomerSession, hasSessionCookie, InvalidCredentials, loginCustomer, LoginRateLimited, registerCustomer, revokeCustomerSession, setSessionCookie } from "./service.js";
 
@@ -53,8 +53,7 @@ export function createAuthRouter(db: PrismaClient) {
       });
       return;
     }
-    const csrfToken = makeCsrfToken();
-    setCsrfCookie(req, res, csrfToken);
+    const csrfToken = getOrIssueCsrfToken(req, res);
     res.set("Cache-Control", cacheControl);
     res.json(meSuccess.parse({ success: true, data: { user, csrfToken } }));
   });
@@ -191,14 +190,14 @@ export function authOpenApiPaths() {
   return {
     "/api/v1/auth/me": {
       get: {
-        summary: "Đọc người dùng phiên hiện tại và cấp token CSRF mới",
+        summary: "Đọc người dùng phiên hiện tại và cấp hoặc dùng lại token CSRF hợp lệ",
         responses: {
           200: {
             ...csrfResponse,
             headers: {
               ...csrfResponse.headers,
               "Set-Cookie": {
-                description: "Cookie CSRF HttpOnly, SameSite=Lax, thời hạn một giờ; token mới được cấp mỗi lần gọi.",
+                description: "Cookie CSRF HttpOnly, SameSite=Lax, thời hạn một giờ; cookie mới được cấp khi chưa có token hợp lệ.",
                 schema: { type: "string" },
               },
             },

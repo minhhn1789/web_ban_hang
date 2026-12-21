@@ -93,6 +93,9 @@ describeWithDatabase("auth quản trị NH-05", () => {
     const loggedIn = await submit(client, token, admin.email).expect(200);
     const csrfCookie = cookies(loggedIn).find((value) => value.startsWith("NH_ADMIN_CSRF="));
     expect(csrfCookie).toContain("Path=/api/v1/admin");
+    const [first, second] = await Promise.all([client.get("/api/v1/admin/auth/csrf").expect(200), client.get("/api/v1/admin/auth/csrf").expect(200)]);
+    expect(first.body.data.csrfToken).toBe(loggedIn.body.data.csrfToken);
+    expect(second.body.data.csrfToken).toBe(loggedIn.body.data.csrfToken);
     const loggedOut = await client.post("/api/v1/admin/auth/logout").set("Origin", "http://localhost:5173")
       .set("X-CSRF-Token", loggedIn.body.data.csrfToken).expect(200);
     expect(cookies(loggedOut).join("; ")).toMatch(/NH_SESSION=.*Max-Age=0/);
@@ -129,7 +132,7 @@ test("OpenAPI mô tả cửa đăng nhập quản trị và CSRF riêng", async 
     expect.objectContaining({ name: "NH_ADMIN_CSRF" }), expect.objectContaining({ name: "X-CSRF-Token" }),
     expect.objectContaining({ name: "Origin" }),
   ]));
-  expect(response.body.paths["/api/v1/admin/auth/csrf"].get.responses[200].headers["Set-Cookie"].description).toContain("/api/v1/admin/auth");
+  expect(response.body.paths["/api/v1/admin/auth/csrf"].get.responses[200].headers["Set-Cookie"].description).toContain("Path=/api/v1/admin;");
   expect(response.body.paths["/api/v1/admin/auth/me"].get.responses).toHaveProperty("401");
   expect(response.body.paths["/api/v1/admin/auth/me"].get.responses).toHaveProperty("403");
   expect(response.body.paths["/api/v1/admin/auth/login"].post.responses[200].headers["Set-Cookie"].description).toContain("/api/v1");

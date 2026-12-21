@@ -18,11 +18,11 @@ meta dùng cho danh sách phân trang. page bắt đầu 1. Thứ tự mặc đ�
 |---|---|---|
 | POST /auth/register | Công khai | fullName,email,password,confirmPassword → id,fullName,email. Email trùng trả 409. |
 | POST /auth/login | Công khai | email,password + CSRF và Origin cùng nguồn → user CUSTOMER, đặt cookie phiên 7 ngày; sai email/mật khẩu hoặc sai vai trò cùng trả 401 |
-| GET /admin/auth/csrf | Công khai | Cấp csrfToken và cookie HttpOnly NH_ADMIN_CSRF có Path=/api/v1/admin trước đăng nhập quản trị. |
+| GET /admin/auth/csrf | Công khai | Cấp hoặc dùng lại csrfToken còn hiệu lực và cookie HttpOnly NH_ADMIN_CSRF có Path=/api/v1/admin trước đăng nhập quản trị. |
 | GET /admin/auth/me | Công khai | → user ADMIN hiện tại hoặc null. Phiên CUSTOMER không được coi là phiên quản trị. |
 | POST /admin/auth/login | Công khai | email,password + CSRF riêng và Origin cùng nguồn → user ADMIN, đặt NH_SESSION Path=/api/v1; thời hạn tuyệt đối 8 giờ. Sai email/mật khẩu hoặc sai vai trò cùng trả 401. |
 | POST /admin/auth/logout | ADMIN, CSRF riêng và Origin cùng nguồn | Thu hồi phiên quản trị và xóa cookie phiên. |
-| GET /auth/me | Công khai | Đọc phiên và cấp token CSRF mới → user gồm id,fullName,email,role hoặc null, csrfToken |
+| GET /auth/me | Công khai | Đọc phiên và cấp hoặc dùng lại token CSRF còn hiệu lực → user gồm id,fullName,email,role hoặc null, csrfToken |
 | POST /auth/logout | Khách đăng nhập, CSRF và Origin cùng nguồn | Hủy phiên hiện tại, xóa cookie và xoay token CSRF → loggedOut |
 | POST /auth/change-password | Khách đăng nhập, CSRF và Origin cùng nguồn | currentPassword,newPassword,confirmPassword → loggedOut. Mật khẩu mới tối thiểu 10 ký tự, không trim; mật khẩu hiện tại sai trả 401 và giữ phiên. Thành công cập nhật hash và thu hồi mọi phiên trong cùng giao dịch, gồm phiên hiện tại. |
 | GET /profile | Khách đăng nhập | → id,fullName,email,phone,defaultAddress,defaultZoneId |

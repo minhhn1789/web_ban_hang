@@ -75,7 +75,10 @@ describeWithDatabase("đăng nhập và phiên khách hàng NH-04", () => {
     expect(response.body.data.csrfToken).not.toBe(csrfToken);
     const reloaded = await client.get("/api/v1/auth/me").expect(200);
     expect(reloaded.body.data.user).toMatchObject({ id: account.id, fullName: "Nguyễn An", role: "CUSTOMER" });
-    expect(reloaded.body.data.csrfToken).not.toBe(response.body.data.csrfToken);
+    expect(reloaded.body.data.csrfToken).toBe(response.body.data.csrfToken);
+    const [headerAuth, checkoutAuth] = await Promise.all([client.get("/api/v1/auth/me").expect(200), client.get("/api/v1/auth/me").expect(200)]);
+    expect(headerAuth.body.data.csrfToken).toBe(response.body.data.csrfToken);
+    expect(checkoutAuth.body.data.csrfToken).toBe(response.body.data.csrfToken);
   });
 
   test("sai thông tin và tài khoản ADMIN nhận cùng lỗi đăng nhập chung", async () => {

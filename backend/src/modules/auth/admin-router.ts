@@ -1,7 +1,7 @@
 import express from "express";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { makeCsrfToken, setAdminCsrfCookie, validateCsrf } from "./csrf.js";
+import { getOrIssueCsrfToken, makeCsrfToken, setAdminCsrfCookie, validateCsrf } from "./csrf.js";
 import { apiError, loginBody, loginSuccess, logoutSuccess, publicUser, validationFields } from "./schemas.js";
 import { clearSessionCookie, findActiveSession, hasSessionCookie, InvalidCredentials, loginAdmin, LoginRateLimited, revokeAdminSession, setSessionCookie } from "./service.js";
 import { requireAdmin } from "./admin-middleware.js";
@@ -20,8 +20,7 @@ export function createAdminAuthRouter(db: PrismaClient) {
   const router = express.Router();
 
   router.get("/csrf", (_req, res) => {
-    const csrfToken = makeCsrfToken();
-    setAdminCsrfCookie(_req, res, csrfToken);
+    const csrfToken = getOrIssueCsrfToken(_req, res, true);
     res.set("Cache-Control", cacheControl).json({ success: true, data: { csrfToken } });
   });
 
@@ -90,8 +89,8 @@ export function adminAuthOpenApiPaths() {
     "Set-Cookie": { description, schema: { type: "string" } },
   });
   return {
-    "/api/v1/admin/auth/csrf": { get: { summary: "Cấp CSRF riêng cho cửa đăng nhập quản trị", responses: {
-      200: { description: "CSRF token", headers: setCookieHeader("Cookie HttpOnly NH_ADMIN_CSRF; Path=/api/v1/admin; Max-Age=3600; SameSite=Lax (thêm Secure khi HTTPS)."), content: { "application/json": { schema: z.toJSONSchema(csrfToken) } } },
+    "/api/v1/admin/auth/csrf": { get: { summary: "Cấp hoặc dùng lại CSRF riêng hợp lệ cho cửa đăng nhập quản trị", responses: {
+      200: { description: "CSRF token", headers: setCookieHeader("Cookie HttpOnly NH_ADMIN_CSRF; Path=/api/v1/admin; Max-Age=3600; SameSite=Lax (thêm Secure khi HTTPS); chỉ cấp cookie mới khi chưa có token hợp lệ."), content: { "application/json": { schema: z.toJSONSchema(csrfToken) } } },
       500: errorResponse("INTERNAL_ERROR", "Không thể cấp CSRF token."),
     } } },
     "/api/v1/admin/auth/me": { get: { summary: "Kiểm tra phiên ADMIN hiện tại", parameters: [

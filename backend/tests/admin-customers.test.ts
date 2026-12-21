@@ -74,7 +74,7 @@ describeWithDatabase("tra cứu khách hàng NH-31", () => {
     expect(detail.body.data).toMatchObject({ id: customers[10].id, fullName: "Nguyễn Hoa Cuối", orders: [{ id: order.id, total: 100000 }] });
     expect(detail.body.data).not.toHaveProperty("passwordHash");
     expect(detail.body.data).not.toHaveProperty("sessions");
-    expect(await client.get(`/api/v1/admin/customers/${customers[10].id}?page=2`).expect(200).then(r => r.body.meta)).toMatchObject({ pageSize: 10 });
+    expect(await client.get(`/api/v1/admin/customers/${customers[10].id}?page=2`).expect(200).then(r => r.body.data.meta)).toMatchObject({ pageSize: 10 });
     await client.get("/api/v1/admin/customers?registeredDate=2026-99-99").expect(422);
 
     await db!.order.delete({ where: { id: order.id } });

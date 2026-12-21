@@ -9,7 +9,7 @@ import { seedShippingZones } from "../src/shipping.js";
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const describeWithDatabase = databaseUrl ? describe : describe.skip;
 const db = databaseUrl ? new PrismaClient({ datasourceUrl: databaseUrl }) : undefined;
-const app = db ? createApp(db) : undefined;
+let app: ReturnType<typeof createApp> | undefined;
 const prefix = "nh18-preview-";
 const password = "hoa-tuoi-2026";
 const originalFees = new Map<number, number>();
@@ -18,7 +18,7 @@ beforeAll(async () => {
   vi.stubEnv("NODE_ENV", "development");
   vi.stubEnv("SESSION_SECRET", "nh18-preview-secret-at-least-32-bytes");
   vi.stubEnv("APP_ORIGIN", "http://localhost:5173");
-  if (db) await seedShippingZones(db);
+  if (db) { await seedShippingZones(db); app = createApp(db); }
 });
 
 afterAll(async () => {
@@ -87,7 +87,7 @@ describeWithDatabase("xem trước đơn COD NH-18 qua API", () => {
   });
 
   test("yêu cầu khách, vùng hợp lệ và OpenAPI cùng mô tả", async () => {
-    const anonymous = request(app!);
+    const anonymous = request.agent(app!);
     const anonymousCsrf = (await anonymous.get("/api/v1/auth/me").expect(200)).body.data.csrfToken as string;
     await anonymous.post("/api/v1/orders/preview").set("Origin", "http://localhost:5173").set("X-CSRF-Token", anonymousCsrf)
       .send({ items: [{ productId: 1, quantity: 1 }], zoneId: 1 }).expect(401);

@@ -70,14 +70,14 @@ test("NH-07: form đổi mật khẩu hiển thị lỗi xác nhận và thông 
   });
   await page.goto("/account");
   await page.getByLabel("Mật khẩu hiện tại").fill("sai-mat-khau");
-  await page.getByLabel("Mật khẩu mới").fill("mat-khau-moi-2026");
+  await page.getByLabel("Mật khẩu mới", { exact: true }).fill("mat-khau-moi-2026");
   await page.getByLabel("Xác nhận mật khẩu mới").fill("mat-khau-moi-2026");
   await page.getByRole("button", { name: "Đổi mật khẩu" }).click();
   const currentPasswordError = page.getByRole("alert");
   await expect(currentPasswordError).toHaveText("Mật khẩu hiện tại không đúng.");
   await expect(currentPasswordError).toHaveClass(/text-\[#a25360\]/);
   await page.getByLabel("Mật khẩu hiện tại").fill("hoa-tuoi-cu");
-  await page.getByLabel("Mật khẩu mới").fill("mat-khau-moi-2026");
+  await page.getByLabel("Mật khẩu mới", { exact: true }).fill("mat-khau-moi-2026");
   await page.getByLabel("Xác nhận mật khẩu mới").fill("khong-khop");
   await page.getByRole("button", { name: "Đổi mật khẩu" }).click();
   await expect(page.getByText("Mật khẩu xác nhận không khớp.")).toBeVisible();

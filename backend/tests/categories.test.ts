@@ -42,22 +42,22 @@ async function adminClient() {
 describeWithDatabase("danh mục NH-08", () => {
   test("tạo, sửa tên, ẩn rồi hiện lại; công khai chỉ trả danh mục hiện", async () => {
     const { client, csrfToken } = await adminClient();
-    const created = await client.post("/api/v1/admin/categories").set("X-CSRF-Token", csrfToken)
+    const created = await client.post("/api/v1/admin/categories").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken)
       .send({ name: `  ${prefix}Sinh nhật  `, isVisible: true }).expect(201);
     expect(created.body.data).toMatchObject({ code: expect.stringMatching(/^DM\d{6,}$/), name: `${prefix}Sinh nhật`, isVisible: true });
     const codeFragment = created.body.data.code.slice(3, 6);
     const codeSearch = await client.get(`/api/v1/admin/categories?q=${codeFragment}`).expect(200);
     expect(codeSearch.body.data).toEqual(expect.arrayContaining([expect.objectContaining({ id: created.body.data.id })]));
 
-    await client.patch(`/api/v1/admin/categories/${created.body.data.id}`).set("X-CSRF-Token", csrfToken)
+    await client.patch(`/api/v1/admin/categories/${created.body.data.id}`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken)
       .send({ name: `${prefix}Kỷ niệm` }).expect(200);
-    const hidden = await client.patch(`/api/v1/admin/categories/${created.body.data.id}`).set("X-CSRF-Token", csrfToken)
+    const hidden = await client.patch(`/api/v1/admin/categories/${created.body.data.id}`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken)
       .send({ isVisible: false }).expect(200);
     expect(hidden.body.data).toMatchObject({ name: `${prefix}Kỷ niệm`, isVisible: false });
     expect((await request(app!).get("/api/v1/categories").expect(200)).body.data).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ id: created.body.data.id })]),
     );
-    await client.patch(`/api/v1/admin/categories/${created.body.data.id}`).set("X-CSRF-Token", csrfToken)
+    await client.patch(`/api/v1/admin/categories/${created.body.data.id}`).set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken)
       .send({ isVisible: true }).expect(200);
     expect((await request(app!).get("/api/v1/categories").expect(200)).body.data)
       .toEqual(expect.arrayContaining([expect.objectContaining({ id: created.body.data.id, name: `${prefix}Kỷ niệm` })]));
@@ -66,14 +66,14 @@ describeWithDatabase("danh mục NH-08", () => {
   test("tìm kiếm, lọc và phân trang quản trị; tên và quyền được kiểm tra", async () => {
     const { client, csrfToken } = await adminClient();
     for (let index = 0; index < 11; index += 1) {
-      await client.post("/api/v1/admin/categories").set("X-CSRF-Token", csrfToken)
+      await client.post("/api/v1/admin/categories").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken)
         .send({ name: `${prefix}Bó ${index}`, isVisible: index % 2 === 0 }).expect(201);
     }
     const page = await client.get("/api/v1/admin/categories?q=Bó&visible=true&page=1").expect(200);
     expect(page.body.data).toHaveLength(6);
     expect(page.body.meta).toMatchObject({ page: 1, pageSize: 10, total: 6, totalPages: 1 });
     expect(page.body.data.every((item: { isVisible: boolean }) => item.isVisible)).toBe(true);
-    await client.post("/api/v1/admin/categories").set("X-CSRF-Token", csrfToken).send({ name: "  A  " }).expect(422);
+    await client.post("/api/v1/admin/categories").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken).send({ name: "  A  " }).expect(422);
     await request(app!).get("/api/v1/admin/categories").expect(401);
     await request(app!).post("/api/v1/admin/categories").send({ name: `${prefix}Không quyền` }).expect(401);
   });
