@@ -63,3 +63,18 @@ test("NH-08: tìm, tạo, sửa, ẩn rồi hiện danh mục bằng API quản 
   await expect(page.getByRole("status").filter({ hasText: "Đã hiện danh mục thành công." })).toBeVisible();
   await expect(page.getByRole("row", { name: /DM000013/ }).getByText("Đang hiển thị", { exact: true })).toBeVisible();
 });
+
+test("V2-09: bảng danh mục cuộn bên trong vùng riêng trên điện thoại", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/v1/admin/auth/csrf", (route) => route.fulfill({ json: { success: true, data: { csrfToken: "csrf" } } }));
+  await page.route("**/api/v1/admin/auth/me", (route) => route.fulfill({ json: { success: true, data: { user: admin } } }));
+  await page.route("**/api/v1/admin/categories**", (route) => route.fulfill({
+    json: { success: true, data: [{ id: 12, code: "DM000012", name: "Sinh nhật", isVisible: true }], meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 } },
+  }));
+  await page.goto("/admin/categories");
+  const tableArea = page.getByTestId("admin-category-table-scroll");
+  await expect(tableArea).toBeVisible();
+  const dimensions = await tableArea.evaluate((element) => ({ client: element.clientWidth, scroll: element.scrollWidth, page: document.documentElement.scrollWidth }));
+  expect(dimensions.scroll).toBeGreaterThan(dimensions.client);
+  expect(dimensions.page).toBeLessThanOrEqual(391);
+});
