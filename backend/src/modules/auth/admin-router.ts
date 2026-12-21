@@ -110,7 +110,7 @@ export function adminAuthOpenApiPaths() {
           { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } },
           { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } },
         ],
-        requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(login), example: { email: "admin@example.com", password: "hoa-tuoi-2026" } } } },
+        requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(login), example: { email: "admin@example.test", password: "replace-with-local-test-password" } } } },
         responses: {
           200: { description: "Đăng nhập thành công.", headers: setCookieHeader("Set NH_SESSION HttpOnly tại Path=/api/v1 trong 8 giờ và NH_ADMIN_CSRF HttpOnly tại Path=/api/v1/admin; SameSite=Lax (thêm Secure khi HTTPS)."), content: { "application/json": { schema: z.toJSONSchema(loginSuccess) } } },
           401: errorResponse("INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng."),
