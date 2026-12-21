@@ -51,6 +51,28 @@ test("V2-04: mẫu hết hàng giữ nguyên số lượng nhưng chặn sang th
   await expect(page.getByRole("link", { name: "Tiếp tục đặt hàng" })).toHaveAttribute("aria-disabled", "true");
 });
 
+test("V2-04: checkout báo thiếu tồn và giữ giỏ để khách chỉnh số lượng", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("nha-hoa:cart:user:5", JSON.stringify([{ productId: 1, quantity: 3 }])));
+  await page.route("**/api/v1/auth/me", (route) => route.fulfill({ json: { success: true, data: { user: { id: 5, fullName: "Khách thử", email: "khach5@example.com", role: "CUSTOMER" }, csrfToken: "cart-v2-token" } } }));
+  await page.route("**/api/v1/profile", (route) => route.fulfill({ json: { success: true, data: { id: 5, fullName: "Khách thử", email: "khach5@example.com", phone: "0901234567", defaultAddress: "1 Đường Hoa", defaultZoneId: 1 } } }));
+  await page.route("**/api/v1/shipping-zones", (route) => route.fulfill({ json: { success: true, data: [{ id: 1, code: "FL", fee: 0 }] } }));
+  await page.route("**/api/v1/orders/preview", (route) => route.fulfill({
+    status: 409,
+    json: { success: false, error: { code: "OUT_OF_STOCK", message: "Sản phẩm không đủ số lượng.", fields: { "items.0.quantity": "Vui lòng giảm số lượng trước khi tiếp tục." } } },
+  }));
+  await page.route("**/api/v1/products/1", (route) => route.fulfill({ json: { success: true, data: product } }));
+
+  await page.goto("/checkout");
+  await page.getByRole("button", { name: "Cập nhật tạm tính" }).click();
+  await expect(page.getByRole("alert")).toContainText("Sản phẩm không đủ số lượng");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("nha-hoa:cart:user:5") ?? "[]"))).toEqual([{ productId: 1, quantity: 3 }]);
+
+  await page.goto("/cart");
+  await expect(page.getByRole("button", { name: "Giảm số lượng Bó hoa hồng dịu dàng" })).toBeEnabled();
+  await page.getByRole("button", { name: "Giảm số lượng Bó hoa hồng dịu dàng" }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("nha-hoa:cart:user:5") ?? "[]"))).toEqual([{ productId: 1, quantity: 2 }]);
+});
+
 test("V2-04: mẫu đã ẩn có thể xóa khỏi giỏ", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("nha-hoa:cart:guest", JSON.stringify([{ productId: 1, quantity: 1 }])));
   await page.route("**/api/v1/auth/me", (route) => route.fulfill({ json: { success: true, data: { user: null, csrfToken: "cart-v2-token" } } }));
