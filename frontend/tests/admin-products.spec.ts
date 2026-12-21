@@ -69,7 +69,7 @@ test("V2-09: lọc mẫu qua API, ẩn/hiện và sửa mà giữ ảnh hiện t
   expect(updateBody).not.toHaveProperty("image");
 });
 
-test("V2-09: biểu mẫu báo xung đột phiên bản và bảng chỉ cuộn trong vùng riêng", async ({ page }) => {
+test("V2-09: biểu mẫu báo xung đột phiên bản", async ({ page }) => {
   await authenticate(page);
   await page.route("**/api/v1/admin/categories**", (route) => route.fulfill({ json: { success: true, data: [category], meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 } } }));
   await page.route("**/api/v1/admin/products/21", async (route) => {
@@ -83,14 +83,38 @@ test("V2-09: biểu mẫu báo xung đột phiên bản và bảng chỉ cuộn 
   await page.getByRole("button", { name: "Lưu mẫu hoa" }).click();
   await expect(page.getByRole("alert")).toContainText("Mẫu hoa vừa được thay đổi");
 
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/admin/products");
-  const tableArea = page.locator("[data-testid='admin-table-scroll']");
-  await expect(tableArea).toBeVisible();
-  const dimensions = await tableArea.evaluate((element) => ({ client: element.clientWidth, scroll: element.scrollWidth, page: document.documentElement.scrollWidth }));
-  expect(dimensions.scroll).toBeGreaterThan(dimensions.client);
-  expect(dimensions.page).toBeLessThanOrEqual(391);
 });
+
+for (const width of [390, 768, 1024, 1440]) {
+  test(`V2-09: mẫu hoa giữ điều hướng và cuộn bảng riêng ở ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await authenticate(page);
+    await page.route("**/api/v1/admin/categories**", (route) => route.fulfill({ json: { success: true, data: [category], meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 } } }));
+    await page.route("**/api/v1/admin/products**", (route) => route.fulfill({ json: { success: true, data: [product], meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 } } }));
+    await page.goto("/admin/products");
+
+    const navigation = page.getByRole("navigation", { name: "Điều hướng quản trị" });
+    await expect(navigation).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "Sản phẩm" })).toHaveAttribute("aria-current", "page");
+    if (width < 768) {
+      await page.getByRole("button", { name: "Đóng menu quản trị" }).click();
+      await expect(navigation).toBeHidden();
+      await page.getByRole("button", { name: "Mở menu quản trị" }).click();
+      await expect(navigation).toBeVisible();
+    }
+    const tableArea = page.getByTestId("admin-table-scroll");
+    await expect(tableArea).toBeVisible();
+    const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, page: document.documentElement.scrollWidth }));
+    expect(dimensions.page, "trang mẫu hoa không tràn ngang").toBeLessThanOrEqual(dimensions.viewport + 1);
+    const tableDimensions = await tableArea.evaluate((element) => ({
+      client: element.clientWidth,
+      scroll: element.scrollWidth,
+      overflowX: getComputedStyle(element).overflowX,
+    }));
+    expect(tableDimensions.overflowX).toBe("auto");
+    if (width <= 1024) expect(tableDimensions.scroll, "bảng rộng cuộn trong vùng riêng").toBeGreaterThan(tableDimensions.client);
+  });
+}
 
 test("V2-09: tạo mẫu mới với một ảnh xem trước", async ({ page }) => {
   await authenticate(page);
