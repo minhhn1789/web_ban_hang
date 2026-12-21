@@ -216,7 +216,7 @@ export function authOpenApiPaths() {
           { in: "header", name: "X-CSRF-Token", required: true, schema: { type: "string" } },
           { in: "header", name: "Origin", required: true, schema: { type: "string", format: "uri" } },
         ],
-        requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(loginBody), example: { email: "an@example.com", password: "hoa-tuoi-2026" } } } },
+        requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(loginBody), example: { email: "customer@example.test", password: "replace-with-local-test-password" } } } },
         responses: {
           200: {
             ...response("Đăng nhập thành công", loginSuccess, { success: true, data: {
@@ -313,7 +313,7 @@ export function authOpenApiPaths() {
             "application/json": {
               schema: z.toJSONSchema(registrationBody),
               example: {
-                fullName: "Nguyễn An", email: "an@example.com", password: "hoa-tuoi-2026", confirmPassword: "hoa-tuoi-2026",
+                fullName: "Nguyễn An", email: "customer@example.test", password: "replace-with-local-test-password", confirmPassword: "replace-with-local-test-password",
               },
             },
           },
