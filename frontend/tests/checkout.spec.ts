@@ -123,7 +123,8 @@ test("V2-05: browser validation blocks preview when the delivery address is miss
   await expect(page.getByRole("heading", { name: "Thông tin giao hoa" })).toBeVisible();
   await page.getByLabel("Địa chỉ nhận hoa *").fill("");
   await page.getByRole("button", { name: "Cập nhật tạm tính" }).click();
-  await expect(page.getByLabel("Địa chỉ nhận hoa *")).not.toBeValid();
+  const addressIsValid = await page.getByLabel("Địa chỉ nhận hoa *").evaluate(element => (element as HTMLInputElement).checkValidity());
+  expect(addressIsValid).toBe(false);
   expect(previews).toBe(0);
 });
 

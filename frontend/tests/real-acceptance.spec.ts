@@ -164,6 +164,11 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
 
   test("V2-12: lưu ảnh trang chủ và bộ sưu tập ở desktop/mobile", async ({ browser }) => {
     await mkdir("test-results/v2-12", { recursive: true });
+    const screenshotProducts = [
+      { id: 1, code: "NH-001", name: "Bó hoa dịu dàng", price: 680000, imageUrl: "/src/flowers.png", category: { id: 1, name: "Hoa hồng" }, inStock: true, isFeatured: true },
+      { id: 2, code: "NH-002", name: "Lời thương tháng năm", price: 790000, imageUrl: "/src/flowers.png", category: { id: 2, name: "Hoa theo mùa" }, inStock: true, isFeatured: false },
+      { id: 3, code: "NH-003", name: "Một ngày an yên", price: 550000, imageUrl: "/src/flowers.png", category: { id: 1, name: "Hoa hồng" }, inStock: true, isFeatured: true },
+    ];
     for (const viewport of [
       { name: "desktop", width: 1440, height: 900 },
       { name: "mobile", width: 390, height: 844 },
@@ -171,6 +176,8 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
       const context = await browser.newContext({ baseURL: process.env.BASE_URL, viewport: { width: viewport.width, height: viewport.height } });
       const page = await context.newPage();
       try {
+        await page.route("**/api/v1/categories", route => route.fulfill({ json: { success: true, data: [{ id: 1, code: "HH", name: "Hoa hồng" }, { id: 2, code: "HTM", name: "Hoa theo mùa" }] } }));
+        await page.route("**/api/v1/products?**", route => route.fulfill({ json: { success: true, data: screenshotProducts, meta: { page: 1, pageSize: 12, total: screenshotProducts.length, totalPages: 1 } } }));
         for (const route of [
           { path: "/", heading: "Gửi một chút dịu dàng", name: "trang-chu", visual: ".botanical-hero" },
           { path: "/products", heading: "Chọn hoa gửi lời thương", name: "bo-suu-tap", visual: ".collection-banner" },

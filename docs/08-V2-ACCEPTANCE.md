@@ -6,12 +6,12 @@
 
 | Hạng mục | Trạng thái | Ghi chú |
 |---|---|---|
-| Kiểm tra 22 trang và 404 bằng Playwright ở 390/768/1024/1440 px | Chưa chạy | Đã có `frontend/tests/real-acceptance.spec.ts`; cần bật `NH_REAL_ACCEPTANCE=1` và dùng DB demo riêng. |
-| Test 404, font Be Vietnam Pro, nền ảnh trang chủ/bộ sưu tập, cuộn ngang và focus | Chưa chạy | Đã thêm test UI; worktree hiện không có Playwright hoặc dependency frontend. |
-| Build và typecheck frontend | Chưa chạy | Không có `frontend/node_modules` hoặc binary `tsc`. |
-| Ảnh trang chủ và bộ sưu tập desktop/mobile | Chưa tạo | Test chụp sẽ lưu `test-results/v2-12/{trang-chu,bo-suu-tap}-{desktop,mobile}.png` khi chạy thành công. |
+| Kiểm tra 22 trang và 404 bằng Playwright ở 390/768/1024/1440 px | Chưa chạy | Bài test cần API và DB demo. Máy hiện không có Docker/API test đang chạy. |
+| Test 404, cuộn ngang và focus | Đạt · 4/4 | `pnpm --dir frontend exec playwright test tests/not-found.spec.ts`. |
+| Build và typecheck frontend | Đạt | `pnpm --dir frontend run build` (bao gồm `tsc --noEmit` và Vite build). |
+| Ảnh trang chủ và bộ sưu tập desktop/mobile | Đạt · 4 ảnh preview | Bài chụp Playwright đạt; dùng fixture sản phẩm cục bộ để tránh ảnh chụp trạng thái chờ khi API không chạy. Ba thẻ fixture dùng chung một ảnh ghép nên đây là preview bố cục, không phải bằng chứng ảnh sản phẩm thật. Ảnh nằm trong `frontend/test-results/v2-12/`. |
 | Docker Compose, seed demo và T20 kiểm tra volume | Chưa xác minh | Máy không có Docker CLI/Engine; không đánh dấu T20 đạt. |
-| Tương phản màu bằng kiểm tra thị giác | Chưa xác minh | Cần xem bản dựng trong trình duyệt và đánh giá trực quan; test DOM không thay thế kiểm tra tương phản. |
+| Tương phản màu bằng kiểm tra thị giác | Chưa xác minh đầy đủ | Đã xem 4 ảnh chụp. Cần xem ứng dụng hoàn chỉnh cùng dữ liệu/API thật để nghiệm thu toàn bộ trạng thái và tương phản. |
 
 Các kết quả cũ trong README là bằng chứng của những lượt/ticket trước, không phải kết quả chạy trên integration branch V2-12. Không dùng chúng để đánh dấu T19 hoặc T20 của nhánh này là đạt.
 
