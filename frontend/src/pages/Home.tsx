@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getPublicCategories, getStoreProducts, RequestError, type PublicCategory, type StoreProduct } from "../services/api";
 import { StoreHeader } from "../layouts/StoreHeader";
-import flowersImage from "../flowers.png";
 
 type CatalogState = "loading" | "ready" | "error";
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
@@ -54,21 +53,18 @@ export function Home() {
     return () => controller.abort();
   }, [loadCatalog]);
 
-  return <main className="min-h-svh bg-[#f8f5ef] text-[#253d31]">
+  return <main className="min-h-svh bg-[#faf7f0] text-[#302b26]">
     <StoreHeader />
 
-    <section className="relative isolate overflow-hidden bg-[#e8e0d3]">
-      <div className="bouquet absolute inset-0 -z-10 opacity-25" aria-hidden="true" />
-      <div className="mx-auto grid min-h-[520px] max-w-7xl items-center px-5 py-16 md:min-h-[620px] md:grid-cols-[1.1fr_.9fr] md:gap-12 md:py-20">
+    <section className="botanical-hero relative isolate overflow-hidden">
+      <div className="mx-auto grid min-h-[480px] max-w-7xl items-center px-5 py-16 md:min-h-[570px] md:grid-cols-[1.1fr_.9fr] md:gap-12 md:py-20">
         <div data-enter>
-          <p className="text-xs font-medium uppercase tracking-[.22em] text-[#a25360]">Tiệm hoa tươi · Nhà Hoa</p>
-          <h1 className="my-6 max-w-2xl font-serif text-5xl leading-[1.08] md:text-7xl">Gửi một chút dịu dàng</h1>
-          <p className="max-w-lg text-base leading-7 text-[#46584e] md:text-lg">Chọn một mẫu hoa được chăm chút sẵn, gửi trọn lời thương đến người bạn quý.</p>
-          <a href="/products" className="mt-8 inline-flex min-h-12 items-center rounded-full bg-[#253d31] px-6 text-sm font-medium text-white transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a25360]">Khám phá bộ sưu tập</a>
+          <p className="text-xs font-medium uppercase tracking-[.22em] text-[#8b5e5b]">Tiệm hoa tươi · Nhà Hoa</p>
+          <h1 className="art-title my-6 max-w-2xl text-5xl leading-[1.14] text-[#344b3c] sm:text-6xl md:text-7xl">Gửi một chút dịu dàng</h1>
+          <p className="max-w-lg text-base leading-7 text-[#514c45] md:text-lg">Có những điều ta muốn nói thật khẽ. Một bó hoa được chăm chút sẵn sẽ thay bạn gửi lời thương đến người mình quý.</p>
+          <a href="/products" className="mt-8 inline-flex min-h-12 items-center rounded-full bg-[#344b3c] px-6 text-sm font-medium text-white transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b5e5b]">Khám phá bộ sưu tập</a>
         </div>
-        <div className="mt-10 hidden md:block">
-          <img src={flowersImage} alt="Bó hoa tươi với sắc hồng và kem" className="ml-auto aspect-[4/5] max-h-[470px] w-full max-w-[390px] rounded-[48%_48%_1.5rem_1.5rem] object-cover shadow-[0_24px_70px_rgba(37,61,49,.18)]" />
-        </div>
+        <div className="pointer-events-none absolute bottom-4 right-5 hidden text-right text-xs italic tracking-wide text-[#514c45]/75 md:block">Mỗi mùa hoa, một lời thương</div>
       </div>
     </section>
 
@@ -76,19 +72,19 @@ export function Home() {
     {catalogState === "error" && <div className="mx-auto max-w-7xl px-5 py-10 text-center"><p role="alert" className="text-sm text-[#a25360]">{catalogError}</p><button type="button" onClick={() => void loadCatalog()} className="mt-3 min-h-11 rounded-full border border-[#253d31]/30 px-5 text-sm underline">Thử tải lại</button></div>}
 
     {catalogState === "ready" && categories.length > 0 && <section className="mx-auto max-w-7xl px-5 py-14 md:py-20" aria-labelledby="categories-title">
-      <div className="flex items-end justify-between gap-4"><div><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Chọn theo dịp</p><h2 id="categories-title" className="mt-2 font-serif text-3xl md:text-4xl">Danh mục hoa</h2></div><a href="/products" className="text-sm underline underline-offset-4">Xem tất cả</a></div>
-      <div className="mt-7 flex flex-wrap gap-3">{categories.map((category) => <a key={category.id} href={`/products?categoryId=${category.id}`} className="inline-flex min-h-11 items-center rounded-full border border-[#253d31]/20 bg-white/70 px-5 text-sm transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a25360]">{category.name}<span className="ml-2 text-xs text-[#a25360]" aria-hidden="true">↗</span></a>)}</div>
+      <div className="rounded-3xl border border-[#344b3c]/10 bg-[#ede4d8]/70 p-6 sm:p-8"><div className="flex items-end justify-between gap-4"><div><p className="text-xs uppercase tracking-[.2em] text-[#8b5e5b]">Chọn theo dịp</p><h2 id="categories-title" className="section-title mt-2 text-3xl md:text-4xl">Danh mục hoa</h2><p className="mt-2 max-w-xl text-sm leading-6 text-[#716b64]">Từ lời chúc mừng rạng rỡ đến một lần hỏi thăm thật dịu dàng.</p></div><a href="/products" className="shrink-0 text-sm underline underline-offset-4">Xem tất cả</a></div>
+      <div className="mt-7 flex flex-wrap gap-3">{categories.map((category) => <a key={category.id} href={`/products?categoryId=${category.id}`} className="inline-flex min-h-11 items-center rounded-full border border-[#344b3c]/20 bg-[#faf7f0] px-5 text-sm transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#344b3c]">{category.name}<span className="ml-2 text-xs text-[#8b5e5b]" aria-hidden="true">↗</span></a>)}</div></div>
     </section>}
 
     {catalogState === "ready" && featured.length > 0 && <section className="bg-white/55 py-14 md:py-20" aria-labelledby="featured-title">
-      <div className="mx-auto max-w-7xl px-5"><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Được tiệm tuyển chọn</p><div className="flex items-end justify-between gap-4"><h2 id="featured-title" className="mt-2 font-serif text-3xl md:text-4xl">Hoa nổi bật</h2><a href="/products" className="text-sm underline underline-offset-4">Xem tất cả</a></div>
+      <div className="mx-auto max-w-7xl px-5"><p className="text-xs uppercase tracking-[.2em] text-[#8b5e5b]">Được tiệm tuyển chọn</p><div className="flex items-end justify-between gap-4"><div><h2 id="featured-title" className="section-title mt-2 text-3xl md:text-4xl">Hoa nổi bật</h2><p className="mt-2 text-sm leading-6 text-[#716b64]">Những đóa hoa được chọn để thay bạn mở lời.</p></div><a href="/products" className="text-sm underline underline-offset-4">Xem tất cả</a></div>
         <div className="mt-7 grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">{featured.map((product) => <ProductCard key={product.id} product={product} />)}</div>
       </div>
     </section>}
 
     {catalogState === "ready" && newest.length > 0 && <section className="mx-auto max-w-7xl px-5 py-14 md:py-20" aria-labelledby="newest-title">
-      <p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Mới trong cửa hàng</p><div className="flex items-end justify-between gap-4"><h2 id="newest-title" className="mt-2 font-serif text-3xl md:text-4xl">Mẫu hoa mới nhất</h2><a href="/products" className="text-sm underline underline-offset-4">Xem tất cả</a></div>
-      <div className="mt-7 grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">{newest.map((product) => <ProductCard key={product.id} product={product} />)}</div>
+      <div className="rounded-3xl border border-[#344b3c]/10 bg-[#e8c5c5]/25 p-6 sm:p-8"><p className="text-xs uppercase tracking-[.2em] text-[#8b5e5b]">Mới trong cửa hàng</p><div className="flex items-end justify-between gap-4"><div><h2 id="newest-title" className="section-title mt-2 text-3xl md:text-4xl">Mẫu hoa mới nhất</h2><p className="mt-2 text-sm leading-6 text-[#716b64]">Một sắc hoa mới, cho những khoảnh khắc đang chờ được nhớ.</p></div><a href="/products" className="shrink-0 text-sm underline underline-offset-4">Xem tất cả</a></div>
+      <div className="mt-7 grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">{newest.map((product) => <ProductCard key={product.id} product={product} />)}</div></div>
     </section>}
 
     {catalogState === "ready" && categories.length === 0 && featured.length === 0 && newest.length === 0 && <div className="mx-auto max-w-7xl px-5 py-16 text-center"><h2 className="font-serif text-3xl">Cửa hàng đang chuẩn bị bộ sưu tập</h2><p className="mt-3 text-sm text-[#55665d]">Bạn có thể quay lại xem hoa sau nhé.</p></div>}

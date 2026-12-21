@@ -51,3 +51,18 @@ test("T19: trang chủ giới hạn mỗi nhóm nổi bật và mới nhất ở
   await expect(page.locator("section[aria-labelledby='featured-title'] a[href^='/products/']")).toHaveCount(8);
   await expect(page.locator("section[aria-labelledby='newest-title'] a[href^='/products/']")).toHaveCount(8);
 });
+
+test("V2-01: trang chủ có banner nghệ thuật, lời dẫn tiếng Việt và lối vào bộ sưu tập", async ({ page }) => {
+  await authRoute(page);
+  await page.route("**/api/v1/categories", route => route.fulfill({ json: catalog([{ id: 1, name: "Hoa hồng", isVisible: true }]) }));
+  await page.route("**/api/v1/products?**", route => route.fulfill({ json: catalog([product(1)]) }));
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Gửi một chút dịu dàng" })).toBeVisible();
+  await expect(page.locator(".botanical-hero")).toBeVisible();
+  await expect(page.getByText("Có những điều ta muốn nói thật khẽ.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Khám phá bộ sưu tập" })).toHaveAttribute("href", "/products");
+  await expect(page.getByRole("heading", { name: "Danh mục hoa" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hoa nổi bật" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mẫu hoa mới nhất" })).toBeVisible();
+});

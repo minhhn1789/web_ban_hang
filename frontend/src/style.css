@@ -1,27 +1,60 @@
 @import "tailwindcss";
 @import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
 @import "@fontsource/playfair-display/500.css";
 
+:root {
+  color-scheme: light;
+  --nh-cream: #faf7f0;
+  --nh-green: #344b3c;
+  --nh-rose: #e8c5c5;
+  --nh-beige: #ede4d8;
+  --nh-ink: #302b26;
+  --nh-muted: #716b64;
+  --nh-script: "Segoe Script", "Brush Script MT", cursive;
+  --nh-display: "Playfair Display", Georgia, serif;
+}
+
 body {
-  background: #f8f5ef;
-  color: #253d31;
+  background: var(--nh-cream);
+  color: var(--nh-ink);
   font-family: "Be Vietnam Pro", sans-serif;
 }
 
-h1 {
-  font-family: "Playfair Display", serif;
-  font-size: clamp(3rem, 7vw, 9rem);
+.art-title {
+  font-family: var(--nh-script);
   font-weight: 500;
+  letter-spacing: -.035em;
+}
+
+.section-title, .product-title {
+  font-family: var(--nh-display);
+  color: var(--nh-green);
+}
+
+.botanical-hero {
+  background:
+    linear-gradient(90deg, rgb(250 247 240 / 96%) 0%, rgb(250 247 240 / 89%) 48%, rgb(250 247 240 / 34%) 100%),
+    url("./flowers.png") center 42% / cover no-repeat,
+    var(--nh-beige);
 }
 
 .bouquet {
-  background: url("./flowers.png") no-repeat left top;
-  background-size: max(200%, 200svh) auto;
-  min-height: 40svh;
+  background: url("./flowers.png") center / cover no-repeat;
 }
 
 @media (max-width: 48rem) {
-  .bouquet { background-size: max(200%, 120svh) auto; }
+  .botanical-hero {
+    background:
+      linear-gradient(180deg, rgb(250 247 240 / 90%) 0%, rgb(250 247 240 / 84%) 62%, rgb(250 247 240 / 68%) 100%),
+      url("./flowers.png") 58% center / cover no-repeat,
+      var(--nh-beige);
+  }
+}
+
+button, a, input, select, textarea { accent-color: var(--nh-green); }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline-color: var(--nh-green);
 }
 
 [role="status"]::before {
