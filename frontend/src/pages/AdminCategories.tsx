@@ -115,7 +115,7 @@ export function AdminCategories({ auth }: Props) {
     </header>
 
     <section aria-label="Danh sách danh mục" className="mt-8 rounded-2xl border border-[#e3e4dc] bg-white p-4 sm:p-6">
-      <form onSubmit={submitSearch} className="mb-5 flex flex-col gap-3 sm:flex-row">
+      <form onSubmit={submitSearch} className="mb-5 flex flex-col gap-3 lg:flex-row">
         <label className="sr-only" htmlFor="category-search">Tìm theo tên hoặc mã danh mục</label>
         <input id="category-search" value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm tên hoặc mã DM…"
           className="min-w-0 flex-1 rounded-xl border border-[#d8ddd8] bg-[#fffdfa] px-4 py-3 outline-none focus:border-[#253d31] focus:ring-2 focus:ring-[#253d31]/15" />
