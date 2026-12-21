@@ -63,3 +63,36 @@ test("NH-08: tìm, tạo, sửa, ẩn rồi hiện danh mục bằng API quản 
   await expect(page.getByRole("status").filter({ hasText: "Đã hiện danh mục thành công." })).toBeVisible();
   await expect(page.getByRole("row", { name: /DM000013/ }).getByText("Đang hiển thị", { exact: true })).toBeVisible();
 });
+
+for (const width of [390, 768, 1024, 1440]) {
+  test(`V2-09: danh mục giữ điều hướng và cuộn bảng riêng ở ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route("**/api/v1/admin/auth/csrf", (route) => route.fulfill({ json: { success: true, data: { csrfToken: "csrf" } } }));
+    await page.route("**/api/v1/admin/auth/me", (route) => route.fulfill({ json: { success: true, data: { user: admin } } }));
+    await page.route("**/api/v1/admin/categories**", (route) => route.fulfill({
+      json: { success: true, data: [{ id: 12, code: "DM000012", name: "Sinh nhật", isVisible: true }], meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 } },
+    }));
+    await page.goto("/admin/categories");
+
+    const navigation = page.getByRole("navigation", { name: "Điều hướng quản trị" });
+    await expect(navigation).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "Danh mục" })).toHaveAttribute("aria-current", "page");
+    if (width < 768) {
+      await page.getByRole("button", { name: "Đóng menu quản trị" }).click();
+      await expect(navigation).toBeHidden();
+      await page.getByRole("button", { name: "Mở menu quản trị" }).click();
+      await expect(navigation).toBeVisible();
+    }
+    const tableArea = page.getByTestId("admin-category-table-scroll");
+    await expect(tableArea).toBeVisible();
+    const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, page: document.documentElement.scrollWidth }));
+    expect(dimensions.page, "trang danh mục không tràn ngang").toBeLessThanOrEqual(dimensions.viewport + 1);
+    const tableDimensions = await tableArea.evaluate((element) => ({
+      client: element.clientWidth,
+      scroll: element.scrollWidth,
+      overflowX: getComputedStyle(element).overflowX,
+    }));
+    expect(tableDimensions.overflowX).toBe("auto");
+    if (width <= 768) expect(tableDimensions.scroll, "bảng rộng cuộn trong vùng riêng").toBeGreaterThan(tableDimensions.client);
+  });
+}

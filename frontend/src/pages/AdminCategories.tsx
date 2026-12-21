@@ -107,14 +107,14 @@ export function AdminCategories({ auth }: Props) {
   }
 
   return <>
-    <header className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Cửa hàng</p>
-        <h1 className="my-3 text-4xl">Danh mục</h1>
-        <p className="text-sm text-[#55665d]">Ẩn danh mục sẽ ngừng hiển thị các mẫu thuộc nhóm này.</p></div>
-      <button type="button" onClick={openCreate} className="rounded-xl bg-[#253d31] px-5 py-3 font-medium text-white transition hover:bg-[#334d3f]">Thêm danh mục</button>
+    <header className="admin-catalog-heading">
+      <div><p className="admin-eyebrow">Nhà Hoa · Cách sắp xếp</p>
+        <h1 className="section-title mt-2 text-4xl sm:text-5xl">Danh mục</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-[#716b64]">Nhóm các mẫu theo dịp tặng. Ẩn một danh mục sẽ tạm ngừng hiển thị mọi mẫu trong nhóm, mà vẫn giữ trạng thái riêng của từng mẫu.</p></div>
+      <button type="button" onClick={openCreate} className="admin-primary-action">+ Thêm danh mục</button>
     </header>
 
-    <section aria-label="Danh sách danh mục" className="mt-8 rounded-2xl border border-[#e3e4dc] bg-white p-4 sm:p-6">
+    <section aria-label="Danh sách danh mục" className="admin-catalog-panel mt-7">
       <form onSubmit={submitSearch} className="mb-5 flex flex-col gap-3 lg:flex-row">
         <label className="sr-only" htmlFor="category-search">Tìm theo tên hoặc mã danh mục</label>
         <input id="category-search" value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm tên hoặc mã DM…"
@@ -127,22 +127,22 @@ export function AdminCategories({ auth }: Props) {
         <button className="rounded-xl border border-[#253d31] px-5 py-3 font-medium hover:bg-[#f8f5ef]">Tìm kiếm</button>
       </form>
 
-      {successMessage && <p role="status" className="mb-4 text-sm text-[#31764e]">{successMessage}</p>}
+      {successMessage && <p role="status" className="admin-feedback admin-feedback-success mb-4">{successMessage}</p>}
       {loading ? <p role="status" className="py-12 text-center text-sm text-[#55665d]">Đang tải danh mục…</p>
         : loadError ? <div className="py-12 text-center"><p role="alert" className="text-sm text-[#a25360]">{loadError}</p>
           <button type="button" onClick={() => void load()} className="mt-4 rounded-lg border px-4 py-2 text-sm">Thử lại</button></div>
           : items.length === 0 ? <p className="py-12 text-center text-sm text-[#55665d]">Chưa có danh mục phù hợp.</p>
-            : <div className="overflow-x-auto rounded-xl border border-[#e7e8e2]">
+            : <div data-testid="admin-category-table-scroll" className="admin-table-scroll">
               <table className="w-full min-w-[620px] text-left text-sm">
-                <thead className="bg-[#f8f5ef] text-xs uppercase tracking-wide text-[#55665d]"><tr>
-                  <th className="px-4 py-3 font-medium">Mã danh mục</th><th className="px-4 py-3 font-medium">Tên</th>
-                  <th className="px-4 py-3 font-medium">Trạng thái</th><th className="px-4 py-3 text-right font-medium">Thao tác</th>
+                <thead><tr>
+                  <th>Mã danh mục</th><th>Tên</th>
+                  <th>Trạng thái</th><th className="text-right">Thao tác</th>
                 </tr></thead>
-                <tbody className="divide-y divide-[#e7e8e2]">{items.map((category) => <tr key={category.id}>
-                  <td className="px-4 py-4 font-mono text-xs">{category.code}</td><td className="px-4 py-4 font-medium">{category.name}</td>
-                  <td className="px-4 py-4"><span className={category.isVisible ? "text-[#31764e]" : "text-[#856223]"}>{category.isVisible ? "Đang hiển thị" : "Đang ẩn"}</span></td>
-                  <td className="px-4 py-4 text-right"><button type="button" onClick={() => openEdit(category)} className="rounded-lg px-3 py-2 underline underline-offset-4">Sửa</button>
-                    <button type="button" onClick={() => { setConfirming(category); setFormError(""); setConfirmOpen(true); }} className="rounded-lg px-3 py-2 text-[#a25360] underline underline-offset-4">
+                <tbody>{items.map((category) => <tr key={category.id}>
+                  <td className="font-mono text-xs">{category.code}</td><td className="font-medium text-[#302b26]">{category.name}</td>
+                  <td><span className={`admin-status ${category.isVisible ? "is-visible" : "is-hidden"}`}>{category.isVisible ? "Đang hiển thị" : "Đang ẩn"}</span></td>
+                  <td className="text-right"><button type="button" onClick={() => openEdit(category)} className="admin-row-link rounded-lg px-3 py-2">Sửa</button>
+                    <button type="button" onClick={() => { setConfirming(category); setFormError(""); setConfirmOpen(true); }} className="admin-row-button rounded-lg px-3 py-2">
                       {category.isVisible ? "Ẩn" : "Hiện"}</button></td>
                 </tr>)}</tbody>
               </table>
