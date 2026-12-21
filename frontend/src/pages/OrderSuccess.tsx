@@ -18,13 +18,13 @@ export function OrderSuccess({ orderId }: { orderId: number }) {
     });
     return () => { active = false; };
   }, [orderId]);
-  return <main className="min-h-svh bg-[#f8f5ef] text-[#253d31]"><StoreHeader /><section className="mx-auto max-w-3xl px-5 py-12">
+  return <main className="checkout-page min-h-svh text-[#302b26]"><StoreHeader /><section className="mx-auto max-w-3xl px-5 py-12">
     {error && <p role="alert" className="rounded-xl bg-white p-5 text-[#a25360]">{error}</p>}
     {!order && !error && <p role="status">Đang tải xác nhận đơn…</p>}
-    {order && <><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Đặt hàng thành công</p><h1 className="mt-2 font-serif text-4xl">Cảm ơn bạn đã đặt hoa</h1><p className="mt-3">Mã đơn <strong>{order.code}</strong> · Chờ xác nhận</p>
-      <div className="mt-8 rounded-2xl bg-white p-6"><h2 className="font-serif text-2xl">Thông tin giao hoa</h2><p className="mt-3">Giao ngày {date.format(new Date(`${order.deliveryDate}T12:00:00+07:00`))} · {order.zoneCode}</p><p>{order.recipientName} · {order.recipientPhone}</p><p>{order.address}</p>
+    {order && <><p className="text-xs uppercase tracking-[.2em] text-[#8b5e5b]">Đặt hàng thành công</p><h1 className="art-title mt-2 text-4xl text-[#344b3c]">Cảm ơn bạn đã đặt hoa</h1><p className="mt-3 text-base">Mã đơn <strong>{order.code}</strong> · Chờ xác nhận</p>
+      <div className="checkout-card mt-8 rounded-2xl p-6"><h2 className="section-title text-2xl">Thông tin giao hoa</h2><p className="mt-3">Giao ngày {date.format(new Date(`${order.deliveryDate}T12:00:00+07:00`))} · {order.zoneCode}</p><p>{order.recipientName} · {order.recipientPhone}</p><p>{order.address}</p>
         <ul className="mt-5 divide-y">{order.lines.map((line) => <li key={line.productId} className="flex justify-between gap-4 py-3"><span>{line.name} × {line.quantity}</span><strong>{money.format(line.lineTotal)}</strong></li>)}</ul>
-        <dl className="mt-4 border-t pt-4"><div className="flex justify-between"><dt>Tiền hoa</dt><dd>{money.format(order.subtotal)}</dd></div><div className="flex justify-between"><dt>Phí giao</dt><dd>{money.format(order.shippingFee)}</dd></div><div className="mt-2 flex justify-between text-lg font-semibold"><dt>Người nhận trả COD</dt><dd>{money.format(order.total)}</dd></div></dl>
+        <dl className="mt-4 border-t border-[#344b3c]/15 pt-4"><div className="flex justify-between"><dt>Tiền hoa</dt><dd>{money.format(order.subtotal)}</dd></div><div className="flex justify-between"><dt>Phí giao</dt><dd>{money.format(order.shippingFee)}</dd></div><div className="mt-2 flex justify-between text-lg font-semibold"><dt>Người nhận trả COD</dt><dd>{money.format(order.total)}</dd></div></dl>
       </div><div className="mt-6 flex gap-5 text-sm"><a className="underline" href="/products">Tiếp tục mua hoa</a></div></>}
   </section></main>;
 }
