@@ -20,6 +20,18 @@ body {
   font-family: "Be Vietnam Pro", sans-serif;
 }
 
+.cart-page {
+  background-image:
+    radial-gradient(ellipse at 92% 28%, rgb(232 197 197 / 25%), transparent 28rem),
+    radial-gradient(ellipse at 7% 72%, rgb(237 228 216 / 70%), transparent 26rem);
+}
+
+.cart-empty {
+  background:
+    linear-gradient(115deg, rgb(250 247 240 / 96%), rgb(237 228 216 / 78%)),
+    repeating-linear-gradient(135deg, transparent 0 22px, rgb(52 75 60 / 3%) 22px 23px);
+}
+
 .art-title {
   font-family: var(--nh-script);
   font-weight: 500;
