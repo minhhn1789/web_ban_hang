@@ -35,3 +35,20 @@ test("NH-32: đơn trống và lỗi tải tổng quan có thông báo tiếng V
   await page.getByRole("button", { name: "Thử lại" }).click();
   await expect(page.getByText("Chưa có đơn hàng nào. Đơn mới sẽ xuất hiện tại đây.")).toBeVisible();
 });
+
+test("V2-08: điều hướng quản trị mở được trên màn hình hẹp và giữ trạng thái trang hiện tại", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await authenticatedAdmin(page);
+  await page.route("**/api/v1/admin/dashboard", (route) => route.fulfill({ json: { success: true, data: dashboard } }));
+  await page.goto("/admin");
+
+  const navigation = page.getByRole("navigation", { name: "Điều hướng quản trị" });
+  await expect(navigation).toBeVisible();
+  const toggle = page.getByRole("button", { name: "Đóng menu quản trị" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(page.getByRole("button", { name: "Mở menu quản trị" })).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Mở menu quản trị" }).click();
+  await expect(page.getByRole("link", { name: "Đơn hàng" })).toHaveAttribute("href", "/admin/orders");
+  await expect(page.getByRole("link", { name: "Tổng quan" })).toHaveAttribute("aria-current", "page");
+});
