@@ -60,6 +60,17 @@ test("V2-03: mua hàng bị khóa khi hết hàng và trang lỗi 404 cho mẫu 
   await expect(page.getByRole("heading", { name: "Không tìm thấy mẫu hoa" })).toBeVisible();
 });
 
+test("V2-03: mẫu đã ẩn cũng không hiển thị trang chi tiết", async ({ page }) => {
+  await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { success: true, data: { user: null, csrfToken: "v2-test" } } }));
+  await page.route("**/api/v1/products/42", route => route.fulfill({
+    status: 404,
+    json: { success: false, error: { message: "Không tìm thấy mẫu hoa" } },
+  }));
+
+  await page.goto("/products/42");
+  await expect(page.getByRole("heading", { name: "Không tìm thấy mẫu hoa" })).toBeVisible();
+});
+
 test("V2-03: trang chi tiết không tràn ngang ở các cỡ màn hình kiểm tra", async ({ page }) => {
   await mockBase(page, detail(4));
   await page.goto("/products/7");
