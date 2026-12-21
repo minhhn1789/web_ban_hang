@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource/be-vietnam-pro/400.css";
 @import "@fontsource/be-vietnam-pro/500.css";
-@import "@fontsource/playfair-display/500.css";
 
 :root {
   color-scheme: light;
@@ -11,8 +10,8 @@
   --nh-beige: #ede4d8;
   --nh-ink: #302b26;
   --nh-muted: #716b64;
-  --nh-script: "Segoe Script", "Brush Script MT", cursive;
-  --nh-display: "Playfair Display", Georgia, serif;
+  --nh-script: "Dancing Script", "Segoe Script", "Brush Script MT", cursive;
+  --nh-display: "Cormorant Garamond", Georgia, serif;
 }
 
 body {

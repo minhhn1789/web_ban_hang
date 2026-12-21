@@ -66,3 +66,21 @@ test("V2-01: trang chủ có banner nghệ thuật, lời dẫn tiếng Việt v
   await expect(page.getByRole("heading", { name: "Hoa nổi bật" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mẫu hoa mới nhất" })).toBeVisible();
 });
+
+test("V2-01: trang chủ không tràn ngang ở các cỡ màn hình và CTA có thể nhận focus", async ({ page }) => {
+  await authRoute(page);
+  await page.route("**/api/v1/categories", route => route.fulfill({ json: catalog([{ id: 1, name: "Hoa hồng", isVisible: true }]) }));
+  await page.route("**/api/v1/products?**", route => route.fulfill({ json: catalog([product(1)]) }));
+  await page.goto("/");
+
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+
+  const cta = page.getByRole("link", { name: "Khám phá bộ sưu tập" });
+  await cta.focus();
+  await expect(cta).toBeFocused();
+  await expect(cta).toHaveClass(/focus-visible:outline/);
+});
