@@ -206,10 +206,10 @@ export function Checkout() {
   const initializationFailed = !loading && !auth && Boolean(error);
   const emptyCart = !loading && !initializationFailed && cart.length === 0 && !pendingAttempt;
 
-  return <main className="min-h-svh bg-[#f8f5ef] text-[#253d31]"><StoreHeader />
+  return <main className="checkout-page min-h-svh text-[#302b26]"><StoreHeader />
     <section className="mx-auto max-w-6xl px-5 pb-16 pt-10 md:pt-14" aria-labelledby="checkout-title">
       <p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Thanh toán khi nhận hoa</p>
-      <h1 id="checkout-title" className="mt-2 font-serif text-4xl md:text-5xl">Thông tin giao hoa</h1>
+      <h1 id="checkout-title" className="art-title mt-2 text-4xl text-[#344b3c] md:text-5xl">Thông tin giao hoa</h1>
       {loading && <p role="status" className="py-12 text-center">Đang tải hồ sơ và phí giao…</p>}
       {!loading && error && !preview && <div className="mt-6 rounded-xl bg-white p-4 text-sm text-[#a25360]"><p role="alert">{error}</p>{initializationFailed && <button className="mt-3 underline" onClick={() => window.location.reload()}>Thử tải lại</button>}</div>}
       {!loading && checkoutSource === "buy-now" && !emptyCart && <p className="mt-6 rounded-xl bg-white p-4 text-sm">Đơn này chỉ gồm mẫu bạn vừa chọn mua ngay. Giỏ hàng của bạn được giữ riêng.</p>}
@@ -217,15 +217,15 @@ export function Checkout() {
       {emptyCart && <div className="mt-8 bg-white p-8 text-center"><p>Giỏ hàng đang trống.</p><a className="mt-4 inline-block underline" href="/products">Xem mẫu hoa</a></div>}
       {!loading && !initializationFailed && !emptyCart && <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px]">
         <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); void refreshPreview(); }}>
-          <section className="space-y-4 rounded-2xl bg-white p-5 sm:p-7" aria-labelledby="buyer-title">
-            <h2 id="buyer-title" className="font-serif text-2xl">Người đặt hàng</h2>
+          <section className="checkout-card space-y-4 rounded-2xl p-5 sm:p-7" aria-labelledby="buyer-title">
+            <h2 id="buyer-title" className="section-title text-2xl">Người đặt hàng</h2>
             <p className="text-sm">{profile?.fullName} · {profile?.email}</p>
             <label className="block text-sm" htmlFor="buyer-phone">Số điện thoại người đặt <span aria-hidden="true">*</span></label>
             <input id="buyer-phone" value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} inputMode="numeric" autoComplete="tel" pattern="0[0-9]{9}" title="Nhập số điện thoại gồm 10 chữ số và bắt đầu bằng 0." maxLength={10} required disabled={Boolean(pendingAttempt)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3 disabled:bg-[#f3f0ea]" placeholder="0901234567" />
             <p className="text-xs text-[#69786f]">Số điện thoại được lưu vào hồ sơ để tiện cho lần đặt sau.</p>
           </section>
-          <section className="space-y-4 rounded-2xl bg-white p-5 sm:p-7" aria-labelledby="recipient-title">
-            <h2 id="recipient-title" className="font-serif text-2xl">Người nhận</h2>
+          <section className="checkout-card space-y-4 rounded-2xl p-5 sm:p-7" aria-labelledby="recipient-title">
+            <h2 id="recipient-title" className="section-title text-2xl">Người nhận</h2>
             <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={recipientIsBuyer} disabled={Boolean(pendingAttempt)} onChange={(e) => setRecipientIsBuyer(e.target.checked)} /> Người nhận là tôi</label>
             <label className="block text-sm" htmlFor="recipient-name">Họ tên người nhận *</label><input id="recipient-name" value={recipientName} onChange={(e) => setRecipientName(e.target.value)} required maxLength={100} disabled={Boolean(pendingAttempt)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3 disabled:bg-[#f3f0ea]" />
             <label className="block text-sm" htmlFor="recipient-phone">Số điện thoại người nhận *</label><input id="recipient-phone" value={recipientPhone} onChange={(e) => setRecipientPhone(e.target.value)} inputMode="numeric" pattern="0[0-9]{9}" title="Nhập số điện thoại gồm 10 chữ số và bắt đầu bằng 0." maxLength={10} required disabled={Boolean(pendingAttempt)} className="w-full rounded-xl border border-[#d8ddd8] px-4 py-3 disabled:bg-[#f3f0ea]" />
@@ -239,8 +239,8 @@ export function Checkout() {
           </section>
           <button type="submit" disabled={previewing || Boolean(pendingAttempt) || !zoneId || invalidDate} className="min-h-12 rounded-full bg-[#253d31] px-6 text-sm font-medium text-white disabled:opacity-50">{previewing ? "Đang tính…" : "Cập nhật tạm tính"}</button>
         </form>
-        <aside className="h-fit rounded-2xl bg-white p-5 sm:p-7" aria-labelledby="summary-title">
-          <h2 id="summary-title" className="font-serif text-2xl">Tóm tắt đơn hàng</h2>
+        <aside className="checkout-summary h-fit rounded-2xl p-5 sm:p-7" aria-labelledby="summary-title">
+          <h2 id="summary-title" className="section-title text-2xl">Tóm tắt đơn hàng</h2>
           {priceReconfirmation && <section className="mt-5 rounded-xl border border-[#d8ddd8] bg-[#fffdfa] p-4" aria-labelledby="price-change-title">
             <h3 id="price-change-title" className="font-medium">Giá hoặc phí giao đã đổi</h3>
             <p className="mt-2 text-sm">Hãy kiểm tra từng khoản và xác nhận lại, kể cả khi tổng tiền không đổi.</p>
