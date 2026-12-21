@@ -43,7 +43,7 @@ const patchValueFields = z.strictObject({
 const productPatch = z.strictObject({
   version: z.coerce.number().int().positive("Phiên bản mẫu không hợp lệ."),
   ...patchValueFields.shape,
-}).refine((value) => Object.keys(value).some((key) => key !== "version"), "Vui lòng thay đổi ít nhất một thông tin hoặc chọn ảnh mới.");
+});
 const productResponse = z.strictObject({
   id: z.number().int().positive(), code: z.string(), categoryId: z.number().int().positive(), categoryName: z.string(),
   name: z.string(), description: z.string(), imageKey: z.string(), imageUrl: z.string(), price: z.number().int().positive(),

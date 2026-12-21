@@ -107,7 +107,9 @@ export async function seedDemo(db: PrismaClient, imageDirectory = process.env.PR
     await db.$transaction(async (tx) => {
       const updated = await tx.product.updateMany({ where: { id: product.id, stock: { gte: plan.quantity } }, data: { stock: { decrement: plan.quantity }, version: { increment: 1 } } });
       if (updated.count !== 1) throw new Error(`Không đủ tồn kho cho mẫu demo ${product.name}.`);
+      const historyStart = Date.now() - plan.path.length * 1000;
       const history: Prisma.OrderStatusHistoryCreateWithoutOrderInput[] = plan.path.map((status, historyIndex) => ({
+        createdAt: new Date(historyStart + historyIndex * 1000),
         actor: { connect: { id: status === "PENDING" ? customer.id : admin.id } },
         fromStatus: historyIndex === 0 ? null : plan.path[historyIndex - 1]!,
         toStatus: status,
@@ -118,7 +120,7 @@ export async function seedDemo(db: PrismaClient, imageDirectory = process.env.PR
       const orderData: Prisma.OrderCreateInput = {
         user: { connect: { id: customer.id } }, zone: { connect: { id: zone.id } }, zoneCode: zone.code,
         buyerName: customer.fullName, buyerPhone: customer.phone!, recipientName: `Người nhận ${index + 1}`,
-        recipientPhone: `091000000${index + 1}`, address: `Số ${index + 1}, Đường Hoa, Quận Trung Tâm`,
+        recipientPhone: `09100000${String(index + 1).padStart(2, "0")}`, address: `Số ${index + 1}, Đường Hoa, Quận Trung Tâm`,
         deliveryDate, cardMessage: "Chúc bạn một ngày thật đẹp!", paymentMethod: "COD",
         subtotal, shippingFee: zone.fee, total: subtotal + zone.fee, status: plan.status,
         paidAt: plan.status === "COMPLETED" ? new Date() : null,

@@ -60,15 +60,12 @@ async function categoryId(name = `${prefix}Hoa khai trương`) {
 }
 
 function uploadProduct(client: AdminClient, csrfToken: string, category: number, image: Buffer, fields: Record<string, string> = {}) {
-  const form = client.post("/api/v1/admin/products").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken)
-    .field("name", `${prefix}Bó hồng`)
-    .field("categoryId", String(category))
-    .field("description", "Bó hoa hồng đỏ tươi, gói giấy kraft.")
-    .field("price", "490000")
-    .field("stock", "7")
-    .field("isVisible", "true")
-    .field("isFeatured", "false");
-  for (const [name, value] of Object.entries(fields)) form.field(name, value);
+  const form = client.post("/api/v1/admin/products").set("Origin", "http://localhost:5173").set("X-CSRF-Token", csrfToken);
+  const values = {
+    name: `${prefix}Bó hồng`, categoryId: String(category), description: "Bó hoa hồng đỏ tươi, gói giấy kraft.",
+    price: "490000", stock: "7", isVisible: "true", isFeatured: "false", ...fields,
+  };
+  for (const [name, value] of Object.entries(values)) form.field(name, value);
   return form.attach("image", image, { filename: "hoa.png", contentType: "image/png" });
 }
 

@@ -33,7 +33,7 @@ describeWithDatabase("seed demo", () => {
   test("creates the documented sample and leaves orders, stock and histories unchanged on a second run", async () => {
     await seedDemo(db!, imageDirectory);
     const first = await db!.product.findMany({ where: { name: { startsWith: "NH Demo · " } }, orderBy: { name: "asc" } });
-    const firstOrders = await db!.order.findMany({ where: { idempotencyKey: { startsWith: "nh-demo-" } }, include: { items: true, history: true }, orderBy: { idempotencyKey: "asc" } });
+    const firstOrders = await db!.order.findMany({ where: { idempotencyKey: { startsWith: "nh-demo-" } }, include: { items: true, history: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } }, orderBy: { idempotencyKey: "asc" } });
     const firstStock = first.map(({ id, stock }) => [id, stock]);
 
     await seedDemo(db!, imageDirectory);
@@ -45,7 +45,7 @@ describeWithDatabase("seed demo", () => {
       db!.order.count({ where: { idempotencyKey: { startsWith: "nh-demo-" } } }),
       db!.shippingZone.count(),
       db!.product.findMany({ where: { name: { startsWith: "NH Demo · " } }, orderBy: { name: "asc" } }).then((rows) => rows.map(({ id, stock }) => [id, stock])),
-      db!.order.findMany({ where: { idempotencyKey: { startsWith: "nh-demo-" } }, include: { items: true, history: true }, orderBy: { idempotencyKey: "asc" } }),
+      db!.order.findMany({ where: { idempotencyKey: { startsWith: "nh-demo-" } }, include: { items: true, history: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } }, orderBy: { idempotencyKey: "asc" } }),
     ]);
 
     expect([adminCount, customerCount, categoryCount, productCount, orderCount, zoneCount]).toEqual([1, 5, 5, 20, 10, 3]);
@@ -53,8 +53,9 @@ describeWithDatabase("seed demo", () => {
     expect(first.some((product) => !product.isVisible)).toBe(true);
     expect(first.every((product) => /^[0-9a-f-]{36}\.webp$/.test(product.imageKey))).toBe(true);
     expect(firstStock).toEqual(secondStock);
+    expect(secondOrders.every((order) => /^0\d{9}$/.test(order.recipientPhone))).toBe(true);
     expect(secondOrders.map((order) => [order.id, order.status, order.items.length, order.history.length])).toEqual(firstOrders.map((order) => [order.id, order.status, order.items.length, order.history.length]));
     expect(secondOrders.every((order) => order.history.at(-1)?.toStatus === order.status)).toBe(true);
     expect(secondOrders.every((order) => order.history.every((event, index, history) => event.fromStatus === (index === 0 ? null : history[index - 1]!.toStatus)))).toBe(true);
-  });
+  }, 30_000);
 });

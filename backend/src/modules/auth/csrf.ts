@@ -45,6 +45,20 @@ export function setAdminCsrfCookie(request: Request, response: Response, token: 
   setCookie(request, response, token, adminCookieName, "/api/v1/admin");
 }
 
+function readCsrfCookie(request: Request, admin: boolean) {
+  const prefix = `${admin ? adminCookieName : cookieName}=`;
+  return request.headers.cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix))?.slice(prefix.length);
+}
+
+export function getOrIssueCsrfToken(request: Request, response: Response, admin = false) {
+  const existing = readCsrfCookie(request, admin);
+  if (existing && validCsrfToken(existing)) return existing;
+  const token = makeCsrfToken();
+  if (admin) setAdminCsrfCookie(request, response, token);
+  else setCsrfCookie(request, response, token);
+  return token;
+}
+
 export function validateCsrf(request: Request, response: Response, admin = false) {
   const expectedOrigin = process.env.APP_ORIGIN;
   const origin = request.get("origin");
@@ -56,10 +70,7 @@ export function validateCsrf(request: Request, response: Response, admin = false
       originsMatch = false;
     }
   }
-  const name = admin ? adminCookieName : cookieName;
-  const prefix = `${name}=`;
-  const pair = request.headers.cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
-  const cookieToken = pair?.slice(prefix.length);
+  const cookieToken = readCsrfCookie(request, admin);
   const headerToken = request.get("X-CSRF-Token");
   if (originsMatch && cookieToken && headerToken && cookieToken === headerToken && validCsrfToken(headerToken)) return true;
   response.status(403).json({

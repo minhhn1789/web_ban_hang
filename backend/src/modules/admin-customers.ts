@@ -22,7 +22,7 @@ const detailSchema = customerSchema.extend({ orders: z.array(orderSchema), meta:
 
 export function createAdminCustomersRouter(db: PrismaClient) {
   const router = express.Router();
-  router.use(requireAdmin(db));
+  router.use("/api/v1/admin/customers", requireAdmin(db));
   router.get("/api/v1/admin/customers", async (req, res) => {
     const parsed = querySchema.safeParse(req.query);
     if (!parsed.success) { res.status(422).json(error("VALIDATION_ERROR", "Bộ lọc khách hàng không hợp lệ.")); return; }
