@@ -63,7 +63,7 @@ export function Register() {
     <main className="auth-page min-h-svh px-5 py-8 sm:px-8 sm:py-12">
       <div className="auth-layout mx-auto grid w-full max-w-6xl items-stretch gap-6 lg:grid-cols-[1.04fr_.96fr] lg:gap-8">
       <aside className="auth-art" aria-label="Không gian hoa Nhà Hoa">
-        <img src={flowers} alt="Bình hoa dịu dàng trong nắng" />
+        <img src={flowers} alt="Bó hoa hồng phấn và lá xanh được gói giấy" />
         <div className="auth-art-copy">
           <p className="auth-eyebrow">Nhà Hoa · gửi điều dịu dàng</p>
           <h2 className="art-title">Một món quà<br />bắt đầu từ lòng nhớ.</h2>
