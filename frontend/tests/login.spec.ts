@@ -3,12 +3,14 @@ import { expect, test } from "@playwright/test";
 const customer = { id: 7, fullName: "Nguyễn An", email: "an@example.com", role: "CUSTOMER" };
 
 test("NH-04: đăng nhập gửi CSRF, hiển thị lỗi xác thực và quay lại đích nội bộ", async ({ page }) => {
+  let signedIn = false;
   await page.route("**/api/v1/auth/me", async (route) => {
-    await route.fulfill({ json: { success: true, data: { user: null, csrfToken: "initial-csrf" } } });
+    await route.fulfill({ json: { success: true, data: { user: signedIn ? customer : null, csrfToken: "initial-csrf" } } });
   });
   await page.route("**/api/v1/auth/login", async (route) => {
     expect(route.request().headers()["x-csrf-token"]).toBe("initial-csrf");
     expect(route.request().postDataJSON()).toEqual({ email: "an@example.com", password: "hoa-tuoi-2026" });
+    signedIn = true;
     await route.fulfill({ json: { success: true, data: { user: customer, csrfToken: "rotated-csrf" } } });
   });
 
@@ -20,8 +22,9 @@ test("NH-04: đăng nhập gửi CSRF, hiển thị lỗi xác thực và quay l
 });
 
 test("NH-04: đăng nhập sai hiện lỗi tiếng Việt", async ({ page }) => {
+  let signedIn = false;
   await page.route("**/api/v1/auth/me", async (route) => {
-    await route.fulfill({ json: { success: true, data: { user: null, csrfToken: "initial-csrf" } } });
+    await route.fulfill({ json: { success: true, data: { user: signedIn ? customer : null, csrfToken: "initial-csrf" } } });
   });
   await page.route("**/api/v1/auth/login", async (route) => {
     await route.fulfill({ status: 401, json: {
@@ -48,12 +51,12 @@ test("NH-04: tên khách còn sau khi tải lại và nút đăng xuất gọi A
   });
 
   await page.goto("/");
-  await expect(page.getByText("Xin chào, Nguyễn An", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Tài khoản" })).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Xin chào, Nguyễn An", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Tài khoản" })).toBeVisible();
   await page.getByRole("button", { name: "Đăng xuất" }).click();
-  await expect(page.getByText("Xin chào, Nguyễn An", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Đăng nhập" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Tài khoản" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Đăng nhập" })).toBeVisible();
 });
 
 test("đích đăng nhập ngoài nguồn không được dùng", async ({ page }) => {

@@ -25,7 +25,7 @@ export function AdminShell({ user, csrfToken, children }: { user: AuthUser; csrf
         <button onClick={() => void logout()} className="mt-3 text-sm text-[#a25360] underline">Đăng xuất</button>
       </div>
     </aside>
-    <main className="flex-1 p-6 sm:p-10">{children ?? <><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Khu vực quản trị</p>
+    <main className="min-w-0 flex-1 p-6 sm:p-10">{children ?? <><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Khu vực quản trị</p>
       <h1 className="my-4 text-4xl">Tổng quan</h1><p className="max-w-2xl text-sm leading-6 text-[#55665d]">Bảng điều khiển sẽ hiển thị số liệu và đơn hàng gần nhất.</p></>}
       {error && <p role="alert" className="mt-5 text-sm text-[#a25360]">{error}</p>}
     </main>

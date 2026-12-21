@@ -43,23 +43,23 @@ test("NH-08: tìm, tạo, sửa, ẩn rồi hiện danh mục bằng API quản 
   await page.getByRole("button", { name: "Thêm danh mục" }).click();
   await page.getByLabel("Tên danh mục").fill("  Kỷ niệm  ");
   await page.getByRole("button", { name: "Lưu danh mục" }).click();
-  await expect(page.getByRole("status")).toContainText("Danh mục đã tạo thành công.");
+  await expect(page.getByRole("status").filter({ hasText: "Danh mục đã tạo thành công." })).toBeVisible();
   await expect(page.getByText("Kỷ niệm")).toBeVisible();
   await expect(page.getByText("DM000013")).toBeVisible();
 
   await page.getByRole("button", { name: "Sửa" }).last().click();
   await page.getByLabel("Tên danh mục").fill("Ngày cưới");
   await page.getByRole("button", { name: "Lưu danh mục" }).click();
-  await expect(page.getByRole("status")).toContainText("Danh mục đã cập nhật thành công.");
+  await expect(page.getByRole("status").filter({ hasText: "Danh mục đã cập nhật thành công." })).toBeVisible();
   await expect(page.getByText("Ngày cưới")).toBeVisible();
 
   await page.getByRole("button", { name: "Ẩn" }).last().click();
   await expect(page.getByRole("dialog")).toContainText("Trạng thái hiển thị riêng của từng mẫu được giữ nguyên");
   await page.getByRole("button", { name: "Ẩn danh mục" }).click();
-  await expect(page.getByRole("status")).toContainText("Đã ẩn danh mục thành công.");
-  await expect(page.getByText("Đang ẩn")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Đã ẩn danh mục thành công." })).toBeVisible();
+  await expect(page.getByRole("row", { name: /DM000013/ }).getByText("Đang ẩn", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Hiện" }).last().click();
   await page.getByRole("button", { name: "Hiện danh mục" }).click();
-  await expect(page.getByRole("status")).toContainText("Đã hiện danh mục thành công.");
-  await expect(page.getByText("Đang hiển thị").last()).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Đã hiện danh mục thành công." })).toBeVisible();
+  await expect(page.getByRole("row", { name: /DM000013/ }).getByText("Đang hiển thị", { exact: true })).toBeVisible();
 });
