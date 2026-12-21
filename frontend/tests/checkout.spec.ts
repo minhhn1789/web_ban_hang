@@ -45,16 +45,20 @@ function createdOrder() {
   };
 }
 
-async function setCheckoutApi(page: Page, options?: { authenticated?: boolean }) {
+async function setCheckoutApi(page: Page, options?: { authenticated?: boolean; userId?: number; cart?: Array<{ productId: number; quantity: number }>; buyNow?: { productId: number; quantity: number } }) {
+  const userId = options?.userId ?? customer.id;
   await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { success: true, data: {
-    user: options?.authenticated === false ? null : customer,
+    user: options?.authenticated === false ? null : { ...customer, id: userId },
     csrfToken: "checkout-test-csrf",
   } } }));
   await page.route("**/api/v1/profile", route => route.fulfill({ json: { success: true, data: profile } }));
   await page.route("**/api/v1/shipping-zones", route => route.fulfill({ json: { success: true, data: [
     { id: 1, code: "FL", fee: 0 }, { id: 2, code: "LC", fee: 30000 }, { id: 3, code: "TL", fee: 45000 },
   ] } }));
-  await page.addInitScript(() => localStorage.setItem("nha-hoa:cart:user:5", JSON.stringify([{ productId: 1, quantity: 2 }])));
+  await page.addInitScript(({ id, cart, buyNow }) => {
+    localStorage.setItem(`nha-hoa:cart:user:${id}`, JSON.stringify(cart));
+    if (buyNow) sessionStorage.setItem("nha-hoa:buy-now", JSON.stringify(buyNow));
+  }, { id: userId, cart: options?.cart ?? [{ productId: 1, quantity: 2 }], buyNow: options?.buyNow });
 }
 
 async function previewCheckout(page: Page) {
@@ -223,6 +227,57 @@ test("V2-05: success page is owner-only and refresh reads the order without anot
   await page.goto("/orders/42/success");
   await expect(page).toHaveURL(/\/login\?next=/);
   expect(unauthorizedReads).toBe(0);
+});
+
+test("V2-05: Buy Now places only its selection and preserves the signed-in user's cart", async ({ page }) => {
+  const existingCart = [{ productId: 1, quantity: 3 }, { productId: 2, quantity: 2 }];
+  await setCheckoutApi(page, { cart: existingCart, buyNow: { productId: 1, quantity: 1 } });
+  const buyNowPreview = {
+    lines: [{ productId: 1, code: "HH000001", name: "Bó hồng dịu dàng", quantity: 1, unitPrice: 490000, lineTotal: 490000 }],
+    subtotal: 490000,
+    shippingFee: 30000,
+    total: 520000,
+  };
+  let previewBody: unknown;
+  let orderBody: Record<string, unknown> | undefined;
+  await page.route("**/api/v1/orders/preview", async route => {
+    previewBody = route.request().postDataJSON();
+    await route.fulfill({ json: { success: true, data: buyNowPreview } });
+  });
+  await page.route("**/api/v1/orders", async route => {
+    orderBody = route.request().postDataJSON();
+    await route.fulfill({ status: 201, json: { success: true, data: {
+      ...createdOrder(), subtotal: 490000, total: 520000,
+      lines: [{ productId: 1, code: "HH000001", name: "Bó hồng dịu dàng", unitPrice: 490000, quantity: 1, lineTotal: 490000 }],
+    } } });
+  });
+  await page.route("**/api/v1/orders/42", route => route.fulfill({ json: { success: true, data: {
+    ...createdOrder(), subtotal: 490000, total: 520000,
+    lines: [{ productId: 1, code: "HH000001", name: "Bó hồng dịu dàng", unitPrice: 490000, quantity: 1, lineTotal: 490000 }],
+  } } }));
+
+  await previewCheckout(page);
+  await expect(page.getByText("Đơn này chỉ gồm mẫu bạn vừa chọn mua ngay. Giỏ hàng của bạn được giữ riêng.")).toBeVisible();
+  expect(previewBody).toEqual({ items: [{ productId: 1, quantity: 1 }], zoneId: 2 });
+  await page.getByRole("button", { name: "Đặt hàng · Thanh toán COD" }).click();
+  await expect(page).toHaveURL("/orders/42/success");
+  expect(orderBody?.items).toEqual([{ productId: 1, quantity: 1, expectedUnitPrice: 490000 }]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("nha-hoa:cart:user:5") ?? "null"))).toEqual(existingCart);
+});
+
+test("V2-05: a different signed-in customer cannot see another customer's order success details", async ({ page }) => {
+  await setCheckoutApi(page, { userId: 99 });
+  let reads = 0;
+  await page.route("**/api/v1/orders/42", async route => {
+    reads += 1;
+    await route.fulfill({ status: 404, json: { success: false, error: { code: "NOT_FOUND", message: "Không tìm thấy đơn hàng." } } });
+  });
+
+  await page.goto("/orders/42/success");
+  await expect(page.getByRole("alert")).toHaveText("Không tìm thấy đơn hàng của bạn.");
+  await expect(page.getByText("DH000042", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Chúc một ngày thật dịu dàng.", { exact: true })).toHaveCount(0);
+  expect(reads).toBe(1);
 });
 
 test("V2-05: checkout stays within small viewports and key controls receive keyboard focus", async ({ page }) => {
