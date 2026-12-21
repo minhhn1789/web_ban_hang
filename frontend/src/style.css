@@ -31,6 +31,23 @@ body {
   color: var(--nh-green);
 }
 
+.checkout-page {
+  background:
+    radial-gradient(ellipse at 94% 10%, rgb(232 197 197 / 32%) 0, rgb(232 197 197 / 0) 28rem),
+    var(--nh-cream);
+}
+
+.checkout-card {
+  border: 1px solid rgb(52 75 60 / 10%);
+  background: rgb(255 255 255 / 92%);
+  box-shadow: 0 14px 36px rgb(48 43 38 / 5%);
+}
+
+.checkout-summary {
+  border: 1px solid rgb(52 75 60 / 12%);
+  background: var(--nh-beige);
+}
+
 .botanical-hero {
   background:
     linear-gradient(90deg, rgb(250 247 240 / 96%) 0%, rgb(250 247 240 / 89%) 48%, rgb(250 247 240 / 34%) 100%),
