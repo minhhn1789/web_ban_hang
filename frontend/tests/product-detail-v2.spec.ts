@@ -50,7 +50,7 @@ test("V2-03: Mua ngay giữ hành vi quay về đăng nhập thanh toán", async
 test("V2-03: mua hàng bị khóa khi hết hàng và trang lỗi 404 cho mẫu không tồn tại", async ({ page }) => {
   await mockBase(page, detail(0, { inStock: false }));
   await page.goto("/products/7");
-  await expect(page.getByRole("status").filter({ hasText: "Hết hàng" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^Hết hàng$/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Thêm vào giỏ" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Mua ngay" })).toBeDisabled();
 

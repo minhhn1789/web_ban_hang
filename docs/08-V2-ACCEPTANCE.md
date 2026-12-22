@@ -11,9 +11,10 @@
 | Test 404, cuộn ngang và focus | Đạt · 4/4 | `pnpm --dir frontend exec playwright test tests/not-found.spec.ts`. |
 | Build và typecheck frontend/backend | Đạt | `tsc --noEmit`, Vite build và `tsc` backend đều thành công. |
 | Mua ngay, đặt COD, giữ giỏ và hủy đơn | Đạt · 1/1 | Playwright dùng database `nha_hoa_acceptance` riêng. |
+| Trạng thái tải, rỗng, lỗi, hết hàng và thử lại | Đạt · 6/6 | Playwright kiểm tra trang chủ, giỏ, chi tiết hoa, tổng quan và phí giao admin bằng fixture API. |
 | Ảnh trang chủ và bộ sưu tập desktop/mobile | Đạt · 4 ảnh | Playwright đợi ảnh sản phẩm được tải từ API thật. Thư mục tùy chọn `NH_ACCEPTANCE_SCREENSHOTS`, mặc định `frontend/test-results/v2-12/`. |
 | Docker Compose, seed demo và T20 kiểm tra volume | T20 chưa xác minh | PostgreSQL local đã áp dụng 8 migrations và seed demo thành công; máy không có Docker CLI/Engine. |
-| Tương phản màu bằng kiểm tra thị giác | Chưa xác minh đầy đủ | Ảnh bộ sưu tập thực đã được xem; chưa đánh giá định lượng toàn bộ trạng thái màu. |
+| Tương phản màu bằng kiểm tra thị giác | Kiểm tra một phần | Đã xem trang chủ và bộ sưu tập desktop/mobile, chữ và nút chính rõ trên nền sáng; chưa đánh giá định lượng toàn bộ trạng thái màu. |
 
 Các kết quả cũ trong README là bằng chứng của những lượt/ticket trước, không phải kết quả chạy trên integration branch V2-12. Không dùng chúng để đánh dấu T19 hoặc T20 của nhánh này là đạt.
 

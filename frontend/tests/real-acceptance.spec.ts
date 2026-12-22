@@ -178,9 +178,13 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
         ]) {
           await page.goto(route.path);
           await expect(page.getByRole("heading", { name: route.heading, level: 1 })).toBeVisible();
-          const firstProductImage = page.locator('a[href^="/products/"] img').first();
-          await expect(firstProductImage).toBeVisible();
-          await expect.poll(() => firstProductImage.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+          const productImages = page.locator('a[href^="/products/"] img');
+          await expect(productImages.first()).toBeVisible();
+          for (const image of await productImages.all()) {
+            await image.scrollIntoViewIfNeeded();
+            await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+          }
+          await page.evaluate(() => window.scrollTo(0, 0));
           await page.evaluate(() => document.fonts.ready);
           const background = await page.locator(route.visual).evaluate(element => getComputedStyle(element).backgroundImage);
           expect(background, `${route.path} shows its botanical background`).toContain("url(");
