@@ -69,3 +69,22 @@ test("NH-05: menu admin thu gọn và logout gọi endpoint quản trị", async
   await page.getByRole("button", { name: "Đăng xuất" }).click();
   await expect(page).toHaveURL("/admin/login");
 });
+
+test("V2-08: admin có thể đăng nhập bằng bàn phím", async ({ page }) => {
+  let signedIn = false;
+  await page.route("**/api/v1/admin/auth/csrf", (route) => route.fulfill({ json: { success: true, data: { csrfToken: "csrf-keyboard" } } }));
+  await page.route("**/api/v1/admin/auth/me", (route) => signedIn
+    ? route.fulfill({ json: { success: true, data: { user: admin } } })
+    : route.fulfill({ status: 401, json: { success: false, error: { code: "UNAUTHENTICATED", message: "Vui lòng đăng nhập quản trị để tiếp tục." } } }));
+  await page.route("**/api/v1/admin/auth/login", async (route) => {
+    signedIn = true;
+    await route.fulfill({ json: { success: true, data: { user: admin, csrfToken: "csrf-rotated" } } });
+  });
+  await page.goto("/admin/login");
+  await page.getByLabel("Email").focus();
+  await page.keyboard.type("admin@example.com");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("correct-password");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/admin");
+});

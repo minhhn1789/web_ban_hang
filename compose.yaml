@@ -46,6 +46,7 @@ services:
     volumes:
       - ./frontend/src:/app/src:ro
       - ./frontend/index.html:/app/index.html:ro
+      - ./frontend/test-results:/app/test-results
 
   adminer:
     image: adminer:5.4.1

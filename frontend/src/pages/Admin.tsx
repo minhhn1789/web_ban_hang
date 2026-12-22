@@ -40,25 +40,37 @@ function AdminLogin() {
     } finally { setSubmitting(false); }
   }
 
-  return <main className="min-h-svh bg-[#f8f5ef] px-5 py-10 text-[#253d31] sm:grid sm:place-items-center">
-    <section className="mx-auto w-full max-w-lg rounded-3xl bg-white p-6 shadow-sm sm:p-10">
-      <a className="text-sm underline-offset-4 hover:underline" href="/">← Nhà Hoa</a>
-      <p className="mt-8 text-xs uppercase tracking-[.22em] text-[#a25360]">Khu vực quản trị</p>
-      <h1 className="my-4 text-4xl">Đăng nhập</h1>
-      {loading ? <p role="status" className="text-sm">Đang kiểm tra phiên đăng nhập…</p> : <form onSubmit={submit} noValidate className="space-y-5">
+  return <main className="min-h-svh bg-[#FAF7F0] px-4 py-6 text-[#302B26] sm:grid sm:place-items-center sm:px-6">
+    <section aria-label="Đăng nhập quản trị Nhà Hoa" className="mx-auto grid w-full max-w-5xl overflow-hidden rounded-[1.75rem] border border-[#e6ded2] bg-white shadow-[0_24px_70px_-40px_rgba(48,43,38,.35)] md:grid-cols-[1fr_.9fr]">
+      <div className="botanical-hero relative flex min-h-56 flex-col justify-between p-6 sm:min-h-72 sm:p-9 md:min-h-[620px] md:p-11">
+        <a className="relative z-[1] w-fit rounded-full bg-white/75 px-4 py-2 text-sm font-medium text-[#344B3C] underline-offset-4 hover:underline" href="/">← Trở về cửa hàng</a>
+        <div className="relative z-[1] max-w-md rounded-2xl bg-[#FAF7F0]/85 p-5 backdrop-blur-sm sm:p-7">
+          <p className="text-xs font-medium uppercase tracking-[.18em] text-[#8c4f55]">Nhà Hoa · Quản trị</p>
+          <h1 className="section-title my-3 text-3xl sm:text-4xl">Chăm chút cửa hàng mỗi ngày</h1>
+          <p className="text-sm leading-6 text-[#514d47]">Từ một đơn hoa được gửi đi đến những mẫu mới vừa về, mọi việc bắt đầu bằng một lần kiểm tra nhẹ nhàng.</p>
+        </div>
+      </div>
+      <div className="flex items-center p-6 sm:p-10 md:p-12">
+      <div className="mx-auto w-full max-w-md">
+      <p className="text-xs font-medium uppercase tracking-[.18em] text-[#8c4f55]">Đăng nhập quản trị</p>
+      <h2 className="section-title my-3 text-4xl">Chào mừng trở lại</h2>
+      <p className="mb-7 text-sm leading-6 text-[#716b64]">Đăng nhập bằng tài khoản quản trị được cấu hình cho cửa hàng.</p>
+      {loading ? <p role="status" className="rounded-xl bg-[#FAF7F0] p-4 text-sm text-[#514d47]">Đang kiểm tra phiên đăng nhập…</p> : <form onSubmit={submit} noValidate className="space-y-5">
         <div><label className="mb-2 block text-sm font-medium" htmlFor="admin-email">Email</label>
           <input id="admin-email" name="email" type="email" autoComplete="username" required value={values.email}
             onChange={(event) => setValues((current) => ({ ...current, email: event.target.value }))}
-            className="w-full rounded-xl border border-[#d8ddd8] bg-[#fffdfa] px-4 py-3 outline-none focus:border-[#253d31] focus:ring-2 focus:ring-[#253d31]/15" /></div>
+            className="min-h-12 w-full rounded-xl border border-[#d8ddd8] bg-white px-4 py-3 text-base outline-none focus:border-[#344B3C] focus:ring-2 focus:ring-[#344B3C]/20" /></div>
         <div><label className="mb-2 block text-sm font-medium" htmlFor="admin-password">Mật khẩu</label>
           <input id="admin-password" name="password" type="password" autoComplete="current-password" required value={values.password}
             onChange={(event) => setValues((current) => ({ ...current, password: event.target.value }))}
-            className="w-full rounded-xl border border-[#d8ddd8] bg-[#fffdfa] px-4 py-3 outline-none focus:border-[#253d31] focus:ring-2 focus:ring-[#253d31]/15" /></div>
-        {error && <p role="alert" className="text-sm text-[#a25360]">{error}</p>}
-        <button type="submit" disabled={submitting || loading} className="w-full rounded-xl bg-[#253d31] px-5 py-3 font-medium text-white transition hover:bg-[#334d3f] disabled:cursor-wait disabled:opacity-60">
+            className="min-h-12 w-full rounded-xl border border-[#d8ddd8] bg-white px-4 py-3 text-base outline-none focus:border-[#344B3C] focus:ring-2 focus:ring-[#344B3C]/20" /></div>
+        {error && <p role="alert" className="rounded-xl border border-[#e8c5c5] bg-[#fff9f8] p-3 text-sm text-[#8c4f55]">{error}</p>}
+        <button type="submit" disabled={submitting || loading} className="min-h-12 w-full rounded-xl bg-[#344B3C] px-5 py-3 text-base font-medium text-white transition hover:bg-[#26392d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#344B3C] disabled:cursor-wait disabled:opacity-60">
           {submitting ? "Đang đăng nhập…" : "Đăng nhập quản trị"}
         </button>
       </form>}
+      </div>
+      </div>
     </section>
   </main>;
 }
@@ -89,24 +101,24 @@ function AdminDashboard() {
   ] : [];
 
   return <>
-    <header><p className="text-xs uppercase tracking-[.2em] text-[#a25360]">Khu vực quản trị</p>
-      <h1 className="my-4 text-4xl">Tổng quan</h1><p className="max-w-2xl text-sm leading-6 text-[#55665d]">Theo dõi doanh thu tiền hàng, đơn cần xử lý và tình trạng mẫu hoa.</p></header>
-    {loading && <p role="status" className="mt-8 rounded-2xl border bg-white p-5">Đang tải tổng quan…</p>}
-    {error && <section aria-label="Lỗi tải tổng quan" className="mt-8 rounded-2xl border border-[#e3e4dc] bg-white p-5">
-      <p role="alert" className="text-sm text-[#a25360]">{error}</p>
-      <button type="button" onClick={() => void load()} className="mt-4 rounded-xl border px-4 py-2 text-sm font-medium">Thử lại</button>
+    <header><p className="text-xs font-medium uppercase tracking-[.18em] text-[#8c4f55]">Nhà Hoa · Quản trị</p>
+      <h1 className="section-title my-3 text-4xl sm:text-5xl">Tổng quan</h1><p className="max-w-2xl text-base leading-7 text-[#716b64]">Theo dõi doanh thu tiền hàng, những đơn đang chờ và tình trạng mẫu hoa trong cửa hàng.</p></header>
+    {loading && <p role="status" className="mt-8 rounded-2xl border border-[#e6ded2] bg-white p-5 text-sm text-[#514d47]">Đang tải tổng quan…</p>}
+    {error && <section aria-label="Lỗi tải tổng quan" className="mt-8 rounded-2xl border border-[#e8c5c5] bg-white p-5">
+      <p role="alert" className="text-sm text-[#8c4f55]">{error}</p>
+      <button type="button" onClick={() => void load()} className="mt-4 min-h-10 rounded-xl border border-[#d8ddd8] px-4 py-2 text-sm font-medium text-[#344B3C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#344B3C]">Thử lại</button>
     </section>}
     {!loading && !error && dashboard && <>
       <section aria-label="Chỉ số cửa hàng" className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map((metric) => <article key={metric.label} className="rounded-2xl border border-[#e3e4dc] bg-white p-5">
-          <h2 className="text-sm font-medium text-[#55665d]">{metric.label}</h2><p className="mt-3 text-2xl font-semibold">{metric.value}</p><p className="mt-2 text-xs text-[#68776e]">{metric.note}</p>
+        {metrics.map((metric, index) => <article key={metric.label} className={`rounded-2xl border border-[#e6ded2] p-5 ${index === 0 ? "bg-[#344B3C] text-white" : "bg-white text-[#302B26]"}`}>
+          <h2 className={`text-sm font-medium ${index === 0 ? "text-white/75" : "text-[#716b64]"}`}>{metric.label}</h2><p className="mt-3 text-2xl font-semibold">{metric.value}</p><p className={`mt-2 text-xs ${index === 0 ? "text-white/70" : "text-[#716b64]"}`}>{metric.note}</p>
         </article>)}
       </section>
-      <section aria-labelledby="recent-orders-heading" className="mt-8 rounded-2xl border border-[#e3e4dc] bg-white p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 id="recent-orders-heading" className="text-xl font-semibold">Đơn hàng mới nhất</h2><p className="mt-1 text-sm text-[#55665d]">Tối đa năm đơn theo thời điểm tạo.</p></div>
-          <a className="text-sm font-medium underline underline-offset-4" href="/admin/orders">Mở danh sách đơn</a></div>
-        {dashboard.recentOrders.length === 0 ? <p className="mt-5 rounded-xl bg-[#f8f5ef] p-5 text-sm text-[#55665d]">Chưa có đơn hàng nào. Đơn mới sẽ xuất hiện tại đây.</p> :
-          <ul className="mt-5 divide-y divide-[#e7e8e2]">
+      <section aria-labelledby="recent-orders-heading" className="mt-8 rounded-2xl border border-[#e6ded2] bg-white p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 id="recent-orders-heading" className="section-title text-2xl">Đơn hàng mới nhất</h2><p className="mt-1 text-sm text-[#716b64]">Tối đa năm đơn theo thời điểm tạo.</p></div>
+          <a className="min-h-10 rounded-lg px-2 py-2 text-sm font-medium text-[#344B3C] underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#344B3C]" href="/admin/orders">Mở danh sách đơn</a></div>
+        {dashboard.recentOrders.length === 0 ? <p className="mt-5 rounded-xl bg-[#FAF7F0] p-5 text-sm text-[#716b64]">Chưa có đơn hàng nào. Đơn mới sẽ xuất hiện tại đây.</p> :
+          <ul className="mt-5 divide-y divide-[#eee8df]">
             {dashboard.recentOrders.map((order) => <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0 last:pb-0">
               <div><a href={order.href} className="font-medium underline underline-offset-4">{order.code}</a>
                 <p className="mt-1 text-sm text-[#55665d]">{order.recipientName} · {new Date(order.createdAt).toLocaleString("vi-VN", { dateStyle: "medium", timeStyle: "short" })}</p></div>

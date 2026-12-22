@@ -10,6 +10,7 @@ import { Cart } from "./pages/Cart";
 import { Checkout } from "./pages/Checkout";
 import { OrderSuccess } from "./pages/OrderSuccess";
 import { CustomerOrders } from "./pages/CustomerOrders";
+import { NotFound } from "./pages/NotFound";
 import "./style.css";
 
 const path = window.location.pathname.replace(/\/$/, "") || "/";
@@ -26,9 +27,11 @@ const adminPage = path === "/admin/login" || path === "/admin" || categoriesPage
 const productDetailMatch = path.match(/^\/products\/([1-9]\d*)$/);
 const orderSuccessMatch = path.match(/^\/orders\/([1-9]\d*)\/success$/);
 const customerOrderMatch = path.match(/^\/account\/orders\/([1-9]\d*)$/);
-document.title = path === "/admin/login" ? "Nhà Hoa · Đăng nhập quản trị" : customersPage || customerIdMatch ? "Nhà Hoa · Khách hàng" : categoriesPage ? "Nhà Hoa · Danh mục" : shippingPage ? "Nhà Hoa · Phí giao" : adminPage ? "Nhà Hoa · Quản trị" : path === "/products" ? "Nhà Hoa · Mẫu hoa" : productDetailMatch ? "Nhà Hoa · Chi tiết mẫu hoa" : path === "/cart" ? "Nhà Hoa · Giỏ hàng" : path === "/checkout" ? "Nhà Hoa · Thanh toán COD" : path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/account" ? "Nhà Hoa · Hồ sơ" : path === "/" ? "Nhà Hoa" : "Nhà Hoa · Không tìm thấy trang";
+const adminNotFound = path.startsWith("/admin/") && !adminPage;
+document.title = path === "/admin/login" ? "Nhà Hoa · Đăng nhập quản trị" : customersPage || customerIdMatch ? "Nhà Hoa · Khách hàng" : categoriesPage ? "Nhà Hoa · Danh mục" : shippingPage ? "Nhà Hoa · Phí giao" : adminPage ? "Nhà Hoa · Quản trị" : path === "/products" ? "Nhà Hoa · Mẫu hoa" : productDetailMatch ? "Nhà Hoa · Chi tiết mẫu hoa" : path === "/cart" ? "Nhà Hoa · Giỏ hàng" : path === "/checkout" ? "Nhà Hoa · Thanh toán COD" : path === "/register" ? "Nhà Hoa · Đăng ký" : path === "/login" ? "Nhà Hoa · Đăng nhập" : path === "/account" ? "Nhà Hoa · Hồ sơ" : path === "/" ? "Nhà Hoa" : adminNotFound ? "Nhà Hoa · Không tìm thấy trang quản trị" : "Nhà Hoa · Không tìm thấy trang";
 createRoot(document.getElementById("root")!).render(
   adminPage ? <AdminPage loginPage={path === "/admin/login"} categoriesPage={categoriesPage} shippingPage={shippingPage} productsPage={productsPage} productCreatePage={productCreatePage} productEditId={productEditMatch ? Number(productEditMatch[1]) : undefined} ordersPage={path === "/admin/orders"} orderId={adminOrderMatch ? Number(adminOrderMatch[1]) : undefined} customersPage={customersPage} customerId={customerIdMatch ? Number(customerIdMatch[1]) : undefined} />
+    : adminNotFound ? <NotFound admin />
     : path === "/register" ? <Register />
     : path === "/login" ? <Login />
       : path === "/account" ? <Account />
@@ -40,12 +43,6 @@ createRoot(document.getElementById("root")!).render(
       : path === "/products" ? <Products />
       : productDetailMatch ? <ProductDetail productId={Number(productDetailMatch[1])} />
       : path === "/" ? <Home /> : (
-          <main className="grid min-h-svh place-items-center bg-[#f8f5ef] px-5 text-center text-[#253d31]">
-            <section>
-              <p className="text-xs uppercase tracking-[.22em] text-[#a25360]">404</p>
-              <h1 className="my-3 text-4xl">Không tìm thấy trang</h1>
-              <a className="text-sm underline" href="/">Về trang chủ</a>
-            </section>
-          </main>
+          <NotFound />
         ),
 );

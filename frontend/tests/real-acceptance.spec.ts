@@ -1,3 +1,5 @@
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 const enabled = process.env.NH_REAL_ACCEPTANCE === "1";
@@ -22,8 +24,19 @@ async function visit(page: Page, path: string, heading: string | RegExp) {
   await page.goto(path);
   await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, page: document.documentElement.scrollWidth }));
-  expect(dimensions.page, path).toBeLessThanOrEqual(dimensions.viewport + 1);
+  const presentation = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    page: document.documentElement.scrollWidth,
+    language: document.documentElement.lang,
+    bodyFont: getComputedStyle(document.body).fontFamily,
+    headingFont: getComputedStyle(document.querySelector("h1")!).fontFamily,
+    bodyFontLoaded: document.fonts.check('16px "Be Vietnam Pro"'),
+  }));
+  expect(presentation.language, `${path} declares Vietnamese content`).toBe("vi");
+  expect(presentation.bodyFont, `${path} uses the functional Vietnamese font`).toContain("Be Vietnam Pro");
+  expect(presentation.bodyFontLoaded, `${path} loads the Vietnamese body font`).toBe(true);
+  expect(presentation.headingFont, `${path} applies a visible heading font`).toMatch(/Cormorant Garamond|Dancing Script|Be Vietnam Pro/);
+  expect(presentation.page, path).toBeLessThanOrEqual(presentation.viewport + 1);
 }
 
 test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
@@ -66,7 +79,7 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
       const adminSubmit = admin.getByRole("button", { name: "Đăng nhập quản trị", exact: true });
       await expect(adminEmailInput).toBeVisible();
       await admin.keyboard.press("Tab");
-      await expect(admin.getByRole("link", { name: "← Nhà Hoa" })).toBeFocused();
+      await expect(admin.getByRole("link", { name: "← Trở về cửa hàng" })).toBeFocused();
       await admin.keyboard.press("Tab");
       await expect(adminEmailInput).toBeFocused();
       await admin.keyboard.type(process.env.ADMIN_EMAIL!);
@@ -127,13 +140,13 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
       const adminErrors: string[] = [];
       admin.on("pageerror", error => adminErrors.push(error.message));
       try {
-        await visit(admin, "/admin/login", "Đăng nhập");
+        await visit(admin, "/admin/login", "Chăm chút cửa hàng mỗi ngày");
         await login(admin, true);
         await visit(admin, "/admin", "Tổng quan");
         await visit(admin, "/admin/products", "Mẫu hoa");
         const products = await fetchData<{ id: number }[]>(admin, "/api/v1/admin/products");
-        await visit(admin, "/admin/products/create", "Thêm mẫu hoa");
-        await visit(admin, `/admin/products/${products[0].id}/edit`, "Sửa mẫu hoa");
+        await visit(admin, "/admin/products/create", "Thêm mẫu hoa mới");
+        await visit(admin, `/admin/products/${products[0].id}/edit`, "Chăm chút mẫu hoa");
         await visit(admin, "/admin/categories", "Danh mục");
         await visit(admin, "/admin/orders", "Tra cứu đơn");
         const orders = await fetchData<{ id: number }[]>(admin, "/api/v1/admin/orders");
@@ -148,6 +161,43 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
       expect(adminErrors).toEqual([]);
     });
   }
+
+  test("V2-12: lưu ảnh trang chủ và bộ sưu tập ở desktop/mobile", async ({ browser }) => {
+    const screenshotDirectory = process.env.NH_ACCEPTANCE_SCREENSHOTS ?? "test-results/v2-12";
+    await mkdir(screenshotDirectory, { recursive: true });
+    for (const viewport of [
+      { name: "desktop", width: 1440, height: 900 },
+      { name: "mobile", width: 390, height: 844 },
+    ]) {
+      const context = await browser.newContext({ baseURL: process.env.BASE_URL, viewport: { width: viewport.width, height: viewport.height } });
+      const page = await context.newPage();
+      try {
+        for (const route of [
+          { path: "/", heading: "Gửi một chút dịu dàng", name: "trang-chu", visual: ".botanical-hero" },
+          { path: "/products", heading: "Chọn hoa gửi lời thương", name: "bo-suu-tap", visual: ".collection-banner" },
+        ]) {
+          await page.goto(route.path);
+          await expect(page.getByRole("heading", { name: route.heading, level: 1 })).toBeVisible();
+          const productImages = page.locator('a[href^="/products/"] img');
+          await expect(productImages.first()).toBeVisible();
+          for (const image of await productImages.all()) {
+            await image.scrollIntoViewIfNeeded();
+            await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+          }
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.evaluate(() => document.fonts.ready);
+          const background = await page.locator(route.visual).evaluate(element => getComputedStyle(element).backgroundImage);
+          expect(background, `${route.path} shows its botanical background`).toContain("url(");
+          const imageUrl = background.match(/url\(["']?(.*?)["']?\)/)?.[1];
+          expect(imageUrl, `${route.path} resolves a botanical image`).toBeTruthy();
+          expect((await page.request.get(imageUrl!)).ok(), `${route.path} loads the botanical image`).toBe(true);
+          await page.screenshot({ path: join(screenshotDirectory, `${route.name}-${viewport.name}.png`), fullPage: true, animations: "disabled" });
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  });
 
   test("T07/T08/T10: giỏ vãng lai, mua ngay qua đăng nhập, đặt COD thật và giữ giỏ cũ", async ({ page }) => {
     test.setTimeout(90000);
