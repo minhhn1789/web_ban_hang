@@ -79,7 +79,7 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
       const adminSubmit = admin.getByRole("button", { name: "Đăng nhập quản trị", exact: true });
       await expect(adminEmailInput).toBeVisible();
       await admin.keyboard.press("Tab");
-      await expect(admin.getByRole("link", { name: "← Nhà Hoa" })).toBeFocused();
+      await expect(admin.getByRole("link", { name: "← Trở về cửa hàng" })).toBeFocused();
       await admin.keyboard.press("Tab");
       await expect(adminEmailInput).toBeFocused();
       await admin.keyboard.type(process.env.ADMIN_EMAIL!);
@@ -140,13 +140,13 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
       const adminErrors: string[] = [];
       admin.on("pageerror", error => adminErrors.push(error.message));
       try {
-        await visit(admin, "/admin/login", "Đăng nhập");
+        await visit(admin, "/admin/login", "Chăm chút cửa hàng mỗi ngày");
         await login(admin, true);
         await visit(admin, "/admin", "Tổng quan");
         await visit(admin, "/admin/products", "Mẫu hoa");
         const products = await fetchData<{ id: number }[]>(admin, "/api/v1/admin/products");
-        await visit(admin, "/admin/products/create", "Thêm mẫu hoa");
-        await visit(admin, `/admin/products/${products[0].id}/edit`, "Sửa mẫu hoa");
+        await visit(admin, "/admin/products/create", "Thêm mẫu hoa mới");
+        await visit(admin, `/admin/products/${products[0].id}/edit`, "Chăm chút mẫu hoa");
         await visit(admin, "/admin/categories", "Danh mục");
         await visit(admin, "/admin/orders", "Tra cứu đơn");
         const orders = await fetchData<{ id: number }[]>(admin, "/api/v1/admin/orders");
@@ -163,12 +163,8 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
   }
 
   test("V2-12: lưu ảnh trang chủ và bộ sưu tập ở desktop/mobile", async ({ browser }) => {
-    await mkdir("test-results/v2-12", { recursive: true });
-    const screenshotProducts = [
-      { id: 1, code: "NH-001", name: "Bó hoa dịu dàng", price: 680000, imageUrl: "/src/flowers.png", category: { id: 1, name: "Hoa hồng" }, inStock: true, isFeatured: true },
-      { id: 2, code: "NH-002", name: "Lời thương tháng năm", price: 790000, imageUrl: "/src/flowers.png", category: { id: 2, name: "Hoa theo mùa" }, inStock: true, isFeatured: false },
-      { id: 3, code: "NH-003", name: "Một ngày an yên", price: 550000, imageUrl: "/src/flowers.png", category: { id: 1, name: "Hoa hồng" }, inStock: true, isFeatured: true },
-    ];
+    const screenshotDirectory = process.env.NH_ACCEPTANCE_SCREENSHOTS ?? "test-results/v2-12";
+    await mkdir(screenshotDirectory, { recursive: true });
     for (const viewport of [
       { name: "desktop", width: 1440, height: 900 },
       { name: "mobile", width: 390, height: 844 },
@@ -176,21 +172,22 @@ test.describe("Nghiệm thu với dữ liệu demo và API thật", () => {
       const context = await browser.newContext({ baseURL: process.env.BASE_URL, viewport: { width: viewport.width, height: viewport.height } });
       const page = await context.newPage();
       try {
-        await page.route("**/api/v1/categories", route => route.fulfill({ json: { success: true, data: [{ id: 1, code: "HH", name: "Hoa hồng" }, { id: 2, code: "HTM", name: "Hoa theo mùa" }] } }));
-        await page.route("**/api/v1/products?**", route => route.fulfill({ json: { success: true, data: screenshotProducts, meta: { page: 1, pageSize: 12, total: screenshotProducts.length, totalPages: 1 } } }));
         for (const route of [
           { path: "/", heading: "Gửi một chút dịu dàng", name: "trang-chu", visual: ".botanical-hero" },
           { path: "/products", heading: "Chọn hoa gửi lời thương", name: "bo-suu-tap", visual: ".collection-banner" },
         ]) {
           await page.goto(route.path);
           await expect(page.getByRole("heading", { name: route.heading, level: 1 })).toBeVisible();
+          const firstProductImage = page.locator('a[href^="/products/"] img').first();
+          await expect(firstProductImage).toBeVisible();
+          await expect.poll(() => firstProductImage.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
           await page.evaluate(() => document.fonts.ready);
           const background = await page.locator(route.visual).evaluate(element => getComputedStyle(element).backgroundImage);
           expect(background, `${route.path} shows its botanical background`).toContain("url(");
           const imageUrl = background.match(/url\(["']?(.*?)["']?\)/)?.[1];
           expect(imageUrl, `${route.path} resolves a botanical image`).toBeTruthy();
           expect((await page.request.get(imageUrl!)).ok(), `${route.path} loads the botanical image`).toBe(true);
-          await page.screenshot({ path: join("test-results/v2-12", `${route.name}-${viewport.name}.png`), fullPage: true });
+          await page.screenshot({ path: join(screenshotDirectory, `${route.name}-${viewport.name}.png`), fullPage: true, animations: "disabled" });
         }
       } finally {
         await context.close();

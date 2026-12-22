@@ -6,12 +6,14 @@
 
 | Hạng mục | Trạng thái | Ghi chú |
 |---|---|---|
-| Kiểm tra 22 trang và 404 bằng Playwright ở 390/768/1024/1440 px | Chưa chạy | Bài test cần API và DB demo. Máy hiện không có Docker/API test đang chạy. |
+| Kiểm tra 22 trang và 404 bằng Playwright ở 390/768/1024/1440 px | Đạt · 4/4 | Chạy với Express và PostgreSQL 17.7 local đã seed demo. |
+| Đăng nhập khách/admin bằng bàn phím | Đạt · 1/1 | API thật; cập nhật selector theo nội dung V2. |
 | Test 404, cuộn ngang và focus | Đạt · 4/4 | `pnpm --dir frontend exec playwright test tests/not-found.spec.ts`. |
-| Build và typecheck frontend | Đạt | `pnpm --dir frontend run build` (bao gồm `tsc --noEmit` và Vite build). |
-| Ảnh trang chủ và bộ sưu tập desktop/mobile | Đạt · 4 ảnh preview | Bài chụp Playwright đạt; dùng fixture sản phẩm cục bộ để tránh ảnh chụp trạng thái chờ khi API không chạy. Ba thẻ fixture dùng chung một ảnh ghép nên đây là preview bố cục, không phải bằng chứng ảnh sản phẩm thật. Ảnh nằm trong `frontend/test-results/v2-12/`. |
-| Docker Compose, seed demo và T20 kiểm tra volume | Chưa xác minh | Máy không có Docker CLI/Engine; không đánh dấu T20 đạt. |
-| Tương phản màu bằng kiểm tra thị giác | Chưa xác minh đầy đủ | Đã xem 4 ảnh chụp. Cần xem ứng dụng hoàn chỉnh cùng dữ liệu/API thật để nghiệm thu toàn bộ trạng thái và tương phản. |
+| Build và typecheck frontend/backend | Đạt | `tsc --noEmit`, Vite build và `tsc` backend đều thành công. |
+| Mua ngay, đặt COD, giữ giỏ và hủy đơn | Đạt · 1/1 | Playwright dùng database `nha_hoa_acceptance` riêng. |
+| Ảnh trang chủ và bộ sưu tập desktop/mobile | Đạt · 4 ảnh | Playwright đợi ảnh sản phẩm được tải từ API thật. Thư mục tùy chọn `NH_ACCEPTANCE_SCREENSHOTS`, mặc định `frontend/test-results/v2-12/`. |
+| Docker Compose, seed demo và T20 kiểm tra volume | T20 chưa xác minh | PostgreSQL local đã áp dụng 8 migrations và seed demo thành công; máy không có Docker CLI/Engine. |
+| Tương phản màu bằng kiểm tra thị giác | Chưa xác minh đầy đủ | Ảnh bộ sưu tập thực đã được xem; chưa đánh giá định lượng toàn bộ trạng thái màu. |
 
 Các kết quả cũ trong README là bằng chứng của những lượt/ticket trước, không phải kết quả chạy trên integration branch V2-12. Không dùng chúng để đánh dấu T19 hoặc T20 của nhánh này là đạt.
 
