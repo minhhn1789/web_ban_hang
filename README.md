@@ -29,6 +29,14 @@ Seed tạo 5 khách, 5 danh mục, 20 mẫu cùng ảnh WebP, 10 đơn có lịc
 
 Kiểm thử seed cần `TEST_DATABASE_URL` trỏ tới một PostgreSQL thử nghiệm đã migrate, cùng `ADMIN_EMAIL` và `ADMIN_PASSWORD` dùng riêng cho DB đó. Từ thư mục `backend`, chạy `npm test -- tests/demo-seed.test.ts`. Nếu thiếu `TEST_DATABASE_URL`, Vitest bỏ qua ca này; đó không phải kết quả T20 đạt.
 
+Để kiểm tra bootstrap admin, đăng nhập và phân quyền với DB thử riêng, chạy từ `backend` khi `TEST_DATABASE_URL` đang trỏ đúng DB đó:
+
+```sh
+npm test -- tests/admin-auth.test.ts tests/demo-seed.test.ts
+```
+
+Các ca kiểm tra bootstrap tạo admin, lần chạy lại giữ hash hiện tại, không nâng CUSTOMER thành ADMIN, đăng nhập ADMIN thành công, CUSTOMER bị từ chối, CSRF riêng và đăng xuất thu hồi phiên. Thiếu `TEST_DATABASE_URL` khiến các ca cần DB bị skip; không tính là đã xác minh.
+
 Adminer là tùy chọn và chỉ lắng nghe trên máy cục bộ:
 
 ```sh
@@ -49,6 +57,54 @@ docker compose exec backend test -s /app/images/REPLACE_WITH_UPLOADED_IMAGE_KEY.
 Trước khi chạy lại, ghi số mẫu, phí vùng trong Adminer và `imageKey` của ảnh vừa tải lên. Thay `REPLACE_WITH_UPLOADED_IMAGE_KEY.webp` bằng đúng khóa đó. Sau khi container sẵn sàng, so sánh số mẫu và phí, kiểm tra cả hai lệnh ảnh, rồi đăng nhập admin bằng mật khẩu hiện có. `docker compose down` giữ dữ liệu. Chỉ `docker compose down -v` mới xóa cả hai volume.
 
 Mở `/admin/login` để đăng nhập quản trị. Cửa quản trị cấp cookie CSRF riêng `NH_ADMIN_CSRF` ở `/api/v1/admin/auth`; API vẫn yêu cầu `X-CSRF-Token` và `Origin` cùng nguồn. Phiên admin hết hạn tuyệt đối sau 8 giờ. Khu vực `/admin` kiểm tra role ở API trước khi hiện shell. Có thể chạy `docker compose exec backend npm run seed:admin` để lặp lại bootstrap sau khi cập nhật cấu hình; mật khẩu tài khoản đang tồn tại không bị thay.
+
+#### Chuẩn bị tài khoản trên database thử riêng
+
+Để không chạm vào database vận hành, dùng file `.env.test` không commit và một tên Compose riêng. Tạo file từ mẫu rồi sửa `POSTGRES_PASSWORD`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `DEMO_CUSTOMER_PASSWORD` và `SESSION_SECRET` thành giá trị riêng cho máy thử nghiệm:
+
+```powershell
+Copy-Item .env.example .env.test
+docker compose -p nh11test --env-file .env.test up --build -d
+docker compose -p nh11test --env-file .env.test exec backend npm run seed:demo
+```
+
+Backend tự tạo admin từ `ADMIN_EMAIL`/`ADMIN_PASSWORD` lúc khởi động. `seed:demo` thêm khách `khach01@demo.nh.test` đến `khach05@demo.nh.test`, danh mục, mẫu và đơn; mật khẩu khách đến từ `DEMO_CUSTOMER_PASSWORD`. Cả hai loại tài khoản này chỉ dành cho database thử riêng. Đăng nhập admin tại `/admin/login` bằng thông tin trong `.env.test`; không ghi mật khẩu vào ticket, log, ảnh chụp hoặc Git.
+
+Bootstrap chỉ tạo mật khẩu admin khi email chưa có. Sửa `ADMIN_PASSWORD` rồi chạy `seed:admin` **không** đổi mật khẩu đã lưu; hiện không có chức năng đổi mật khẩu admin trong giao diện. Để đổi mật khẩu của tài khoản demo trong database dùng một lần, thay `ADMIN_PASSWORD` trong `.env.test`, rồi chỉ xóa volume của project test đó và dựng lại:
+
+```powershell
+docker compose -p nh11test --env-file .env.test down -v
+docker compose -p nh11test --env-file .env.test up --build -d
+```
+
+Lệnh `down -v` xóa database và ảnh của `nh11test`; không chạy với tên project thường dùng hoặc database cần giữ. Sau khi khởi động lại, chạy lại `seed:demo` nếu cần dữ liệu cửa hàng. Không dùng giá trị trong `.env.example` cho môi trường dùng chung hoặc triển khai.
+
+#### Dữ liệu, hash và lưu trữ
+
+PostgreSQL nằm trong volume `postgres_data`; ảnh upload và ảnh demo là WebP trong volume `product_images` tại `/app/images`. Bảng `products` chỉ giữ `image_key`; backend chỉ phục vụ ảnh nếu khóa còn được một sản phẩm tham chiếu. Giỏ hàng không nằm trong PostgreSQL: trình duyệt lưu `productId` và `quantity` trong `localStorage` (khóa khách `nha-hoa:cart:guest`, khóa tài khoản `nha-hoa:cart:user:<id>`). Ý định Mua ngay và lần gửi đơn đang chờ dùng `sessionStorage` của tab. Trình duyệt không lưu mật khẩu hoặc mã phiên trong các khóa giỏ.
+
+Các bảng nghiệp vụ theo `backend/prisma/schema.prisma`:
+
+| Bảng | Nội dung và liên kết chính |
+|---|---|
+| `users` | Hồ sơ, role `CUSTOMER`/`ADMIN`; `password_hash` là hash Argon2id, không phải mật khẩu gốc. |
+| `sessions` | `user_id` liên kết `users`; `token_hash` là SHA-256 của mã phiên ngẫu nhiên, không lưu mã cookie gốc. |
+| `shipping_zones` | Ba vùng FL/LC/TL và phí hiện hành. |
+| `categories` | Danh mục và trạng thái hiển thị; một danh mục có nhiều mẫu. |
+| `products` | Mẫu hoa, giá, tồn, danh mục và `image_key`. |
+| `orders` | Người đặt, vùng và snapshot tiền/phí/người nhận tại lúc đặt. |
+| `order_items` | Snapshot mã/tên/giá mỗi dòng, liên kết `orders` và `products`. |
+| `order_status_history` | Các bước trạng thái, actor, lý do, ghi chú admin và lựa chọn hoàn tồn. |
+
+Adminer chỉ bật qua profile `tools` và bind trên `127.0.0.1:8080`. Chọn máy chủ `postgres` trong mạng Compose, rồi nhập `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` từ file env của project tương ứng. Trong Adminer, kiểm tra các bảng trên bằng cột cần thiết; truy vấn ví dụ an toàn:
+
+```sql
+SELECT id, email, role, created_at FROM users ORDER BY id;
+SELECT id, name, price, stock, is_visible FROM products ORDER BY id;
+SELECT id, zone_code, status, subtotal, shipping_fee, total FROM orders ORDER BY id;
+```
+
+Không chọn `users.password_hash`, không truy vấn/xuất `sessions.token_hash`, và không chia sẻ file env, cookie hay dữ liệu cá nhân. API quản trị chỉ trả các trường hồ sơ được phép theo hợp đồng; không trả mật khẩu, `password_hash`, `token_hash` hoặc mã phiên. Cookie `NH_SESSION` là `HttpOnly`, chứa mã phiên ngẫu nhiên và có hạn tuyệt đối 8 giờ cho admin; PostgreSQL giữ hash mã phiên. Cookie CSRF quản trị `NH_ADMIN_CSRF` tách riêng. Logout thu hồi phiên.
 
 ## Kiểm tra vùng giao NH-02
 
