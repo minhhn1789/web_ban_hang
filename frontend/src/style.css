@@ -38,6 +38,19 @@ body {
     var(--nh-beige);
 }
 
+.collection-banner {
+  background:
+    linear-gradient(90deg, rgb(250 247 240 / 96%) 0%, rgb(250 247 240 / 91%) 55%, rgb(250 247 240 / 42%) 100%),
+    url("./collection-banner.png") right 45% / cover no-repeat,
+    var(--nh-beige);
+}
+
+.collection-filters input,
+.collection-filters select {
+  color: var(--nh-ink);
+  background-color: #fff;
+}
+
 .bouquet {
   background: url("./flowers.png") center / cover no-repeat;
 }
@@ -47,6 +60,13 @@ body {
     background:
       linear-gradient(180deg, rgb(250 247 240 / 90%) 0%, rgb(250 247 240 / 84%) 62%, rgb(250 247 240 / 68%) 100%),
       url("./flowers.png") 58% center / cover no-repeat,
+      var(--nh-beige);
+  }
+
+  .collection-banner {
+    background:
+      linear-gradient(180deg, rgb(250 247 240 / 90%) 0%, rgb(250 247 240 / 88%) 65%, rgb(250 247 240 / 74%) 100%),
+      url("./collection-banner.png") 62% center / cover no-repeat,
       var(--nh-beige);
   }
 }
